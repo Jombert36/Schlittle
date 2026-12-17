@@ -232,6 +232,7 @@ const arcPt = a => `${(90 * Math.sin(a)).toFixed(1)} ${(90 * Math.cos(a)).toFixe
 const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${arcPt(a1)}`;
 
 function startRun() {
+  if (MOBILE) return;
   if (!S.name) { openModal('nameModal'); return; }
   if (trackIdForWeek(weekOf()) !== TRACK_ID && !params.has('track')) { location.reload(); return; } // neue Bahn
   if (weekOf().id !== S.week.id) { S.week = weekOf(); S.board = []; S.myBest = null; S.ownGhost = null; refresh(); } // neue Woche
@@ -555,8 +556,19 @@ function frame(now) {
 if (params.get('name')) { S.name = params.get('name'); localStorage.setItem('schlittle.name', S.name); } // Testhilfe
 backend.setPlayerName(S.name);
 renderMenu();
+// Handy/Tablet ohne Tastatur: gar nicht zum Startbildschirm, nur Hinweis (Testhilfe ?mobil)
+const MOBILE = coarseOnly || params.has('mobil');
+if (MOBILE) {
+  $('menu').hidden = true; $('mobile').hidden = false;
+  $('mWeek').textContent = weekLabel(); $('mTrack').textContent = TRACK_INFO.name;
+  $('mShare').onclick = async () => {
+    const url = location.origin + location.pathname, text = `Schlittle, der Eiskanal der Woche 🏔 ${url}`;
+    try { if (navigator.share) await navigator.share({ title: 'Schlittle', text }); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } }
+    catch (e) { if (e?.name !== 'AbortError') { try { await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch { /* egal */ } } }
+  };
+}
 backend.initBackend().then(() => { backend.seedDemo(S.week, recordGhost.t, TRACK_ID); return refresh(); }).catch(e => { console.error(e); toast('Verbindung zur Rangliste fehlgeschlagen'); });
-if (!S.name) openModal('nameModal');
-if (params.has('auto')) startRun();
+if (!S.name && !MOBILE) openModal('nameModal');
+if (params.has('auto') && !MOBILE) startRun();
 requestAnimationFrame(frame);
 window.__game = { get r() { return r; }, T, sample };

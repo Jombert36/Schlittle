@@ -222,3 +222,13 @@ body:has(#result:not([hidden])) #ghostInfo, body:has(#result:not([hidden])) .chi
 /* Einblendungen (Trophäen usw.) immer an derselben Stelle: links unter den Knöpfen */
 #toast { left: 14px; right: auto; top: 360px; bottom: auto; transform: none; max-width: min(340px, 44vw); text-align: left; }
 body:has(#menu:not([hidden])) #toast { top: 20px; }
+
+/* Handy ohne Tastatur: nur Hinweis statt Startbildschirm */
+#mobile { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 18px; text-align: center; background: linear-gradient(rgba(20, 26, 48, .55), rgba(20, 26, 48, .8)); }
+#mobile[hidden] { display: none; }
+#mobile .logo { font-size: clamp(56px, 18vw, 96px); }
+#mobile .mbox { margin-top: 22px; background: var(--navy); border-radius: 12px; padding: 18px 20px 20px; max-width: 420px; font-size: 16px; line-height: 1.45; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+#mobile .mbox p { margin: 0 0 10px; }
+#mobile button { margin-top: 8px; background: var(--btn); color: #fff; border: 0; border-radius: 10px; padding: 12px 30px; font: 400 28px var(--title); letter-spacing: .5px; }
+#mobile .badge span { font-size: clamp(14px, 4.6vw, 22px); white-space: nowrap; }
+#mobile .trackname { font-size: clamp(28px, 9vw, 56px); }
