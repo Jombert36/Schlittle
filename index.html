@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schlittle</title>
+<meta name="claude:search" content="Schlittle ist ein Skeleton-Rennspiel im Browser: kopfüber im Eiskanal, Anschieben im Takt, Lenken mit den Pfeiltasten, Zeitmessung auf die Hundertstel. Low-Poly-3D mit TV-Einblendungen, Tag und Nacht nach Wiener Sonnenstand. Wintersportspiel, Rodel, Bob.">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="edge"></div>
+
+<div id="hud" hidden>
+  <div class="tv tl"><span class="nr">1</span><span class="nm" id="hudName">Probefahrt</span><span class="val" id="hudTime">0,00</span></div>
+  <div id="live" hidden></div>
+  <div class="chips"><span class="chip">Neustart <kbd>R</kbd></span><span class="chip">Menü <kbd>Esc</kbd></span><span class="chip" id="muteChip">Ton <kbd>M</kbd></span><span class="chip aero" id="aeroChip">Aero <kbd>↑</kbd></span></div>
+  <div class="tv tr"><span class="val" id="hudSpeed">0,0</span><span class="unit">km/h</span></div>
+  <div id="split" class="split" hidden><div class="sn" id="splitName"></div><div class="sv"><span id="splitTime"></span><span id="splitDiff"></span></div></div>
+  <div id="banner" hidden></div>
+  <div id="rhythm" hidden><div class="target"></div><div class="ring" id="ring"></div><div class="rq" id="rq"></div></div>
+  <div id="gauge" hidden><svg viewBox="-112 -30 224 135" width="224" height="135"><path id="gBack" d="" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="26" stroke-linecap="round"/><path id="gTrack" d="" fill="none" stroke="rgba(29,36,64,.75)" stroke-width="18" stroke-linecap="round"/><path id="gZone" d="" fill="none" stroke="#2ecc71" stroke-width="18" stroke-linecap="butt"/><circle id="gDot" r="12" fill="#fff" stroke="#1d2440" stroke-width="3"/></svg><div id="gLabel">Auf Linie</div></div>
+  <div id="prompt" hidden></div>
+  <div id="progress"><div id="progFill"></div></div>
+</div>
+
+<div id="menu">
+  <h1 class="logo">Schlittle</h1>
+  <div class="badge"><span class="b1">Bahn der Woche</span><span class="b2" id="weekLabel">KW 51</span></div>
+  <h2 class="trackname" id="trackName">Eiskanal</h2>
+  <p class="trackinfo" id="trackInfo"></p>
+  <div class="pills" id="pills"></div>
+  <div class="board">
+    <div class="bh"><span>Deine Läufe</span><span class="bhr">Prototyp · nur lokal</span></div>
+    <div class="cols"><span></span><span></span><span>Zeit</span><span>Abstand</span></div>
+    <div id="runs"></div>
+    <div class="record"><span class="rl">Bahnrekord</span><span class="rv" id="recTime">–</span><span class="rn">Du</span></div>
+  </div>
+  <div class="touch" id="touchHint" hidden>Noch keine Handy-Version – bitte am PC mit Tastatur spielen.</div>
+  <button class="go" id="goBtn">Los <kbd>Leertaste</kbd></button>
+  <div class="small">
+    <button class="sb" id="helpBtn">Steuerung <kbd>H</kbd></button>
+    <button class="sb" id="soundBtn">Ton <kbd>M</kbd></button>
+  </div>
+  <div class="help" id="help" hidden>
+    <b>Start:</b> <kbd>Leertaste</kbd> im Takt drücken, der Ring zeigt den nächsten Schritt. Mit dem Tempo wird der Takt schneller.<br>
+    <b>Aufspringen:</b> <kbd>↓</kbd> ab der gelben Markierung, ideal kurz vor dem Ende der Anschubzone.<br>
+    <b>Fahrt:</b> <kbd>←</kbd> <kbd>→</kbd> lenken. Die grüne Linie im Eis ist die Ideallinie, wer daneben fährt, rutscht (Eisspray). <kbd>↑</kbd> halten = Aero-Haltung: schneller, aber du lenkst schwächer. Am Kurvenausgang schwingt's dich zur Gegenseite. Bande kostet Zeit, zu hoch in der Kurve kippst du. Bei Vollgas wird's ein Unfall.<br>
+    <b>Sonst:</b> <kbd>R</kbd> Neustart · <kbd>Esc</kbd> Menü · <kbd>M</kbd> Ton
+  </div>
+</div>
+
+<div id="result" hidden>
+  <div class="rh" id="resHead">Ziel</div>
+  <div class="rt" id="resTime"></div>
+  <div class="rs" id="resSub"></div>
+  <div class="rsplits" id="resSplits"></div>
+  <div class="rbtns"><button class="go sm" id="againBtn">Nochmal <kbd>R</kbd></button><button class="sb" id="menuBtn">Menü <kbd>Esc</kbd></button></div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

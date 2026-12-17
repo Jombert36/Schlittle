@@ -1,0 +1,270 @@
+import '@fontsource/bebas-neue';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
+import './ui/style.css';
+import { buildTrack, TRACK_INFO, sample } from './sim/track.js';
+import { createRider, step, computeIdeal, botInput, idealInterval, JUMP_MIN, JUMP_IDEAL, LINE_TOL } from './sim/physics.js';
+import { createScene } from './game/scene.js';
+import { createAudio } from './game/audio.js';
+
+const T = buildTrack();
+computeIdeal(T);
+const view = createScene(document.getElementById('c'), T);
+const audio = createAudio();
+const params = new URLSearchParams(location.search);
+const BOT = params.has('bot');
+const X = +params.get('x') || 1; // Testhilfe: Zeitraffer
+const CRASH = +params.get('crash') || 0;
+const $ = id => document.getElementById(id);
+const fmt = (t, d = 2) => t.toFixed(d).replace('.', ',');
+const fmtDiff = d => (d < 0 ? '−' : '+') + fmt(Math.abs(d));
+
+// ---------- Speicher (nur lokal im Prototyp) ----------
+const KEY = 'schlittle.runs.v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+const save = runs => { try { localStorage.setItem(KEY, JSON.stringify(runs)); } catch { /* egal */ } };
+let runs = load();
+const best = () => runs.reduce((b, r) => (!b || r.t < b.t ? r : b), null);
+
+// ---------- Menü ----------
+function weekLabel() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(p => [p.type, p.value]));
+  const d = new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day));
+  const wd = (d.getUTCDay() + 6) % 7;
+  const mon = new Date(d); mon.setUTCDate(d.getUTCDate() - wd);
+  const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
+  const th = new Date(mon); th.setUTCDate(mon.getUTCDate() + 3);
+  const y0 = new Date(Date.UTC(th.getUTCFullYear(), 0, 1));
+  const kw = 1 + Math.round(((th - y0) / 86400000 - 3 + ((y0.getUTCDay() + 6) % 7)) / 7);
+  const dm = x => `${x.getUTCDate()}.${x.getUTCMonth() + 1}.`;
+  return `KW ${kw} · ${dm(mon)}–${dm(sun)}`;
+}
+function renderMenu() {
+  $('weekLabel').textContent = weekLabel();
+  $('trackName').textContent = TRACK_INFO.name;
+  let curves = 0, inC = false;
+  for (let i = 0; i < T.n; i++) { const c = Math.sign(Math.abs(T.kappa[i]) > 0.004 ? T.kappa[i] : 0); if (c && c !== inC) curves++; inC = c; }
+  const drop = T.py[0] - T.py[Math.round(T.finishS / 0.5)];
+  $('trackInfo').textContent = `${TRACK_INFO.place} · ${Math.round(T.finishS).toLocaleString('de-AT')} m · ${curves} Kurven · ${Math.round(drop)} m Gefälle`;
+  let vmax = 0; for (let i = 0; i < T.n; i++) vmax = Math.max(vmax, T.idealV[i]);
+  $('pills').innerHTML = `<span>Läufe <b>${runs.length}</b></span><span>Ideal-Topspeed <b>${fmt(vmax * 3.6, 0)} km/h</b></span>`;
+  const top = [...runs].sort((a, b) => a.t - b.t).slice(0, 8), b = top[0];
+  $('runs').innerHTML = top.length ? top.map((r, i) => `<div class="run"><span class="p">${i + 1}</span><span>${new Date(r.at).toLocaleString('de-AT', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}<span class="d">${r.bande} × Bande${r.tips ? ` · ${r.tips} × gekippt` : ''}</span></span><span>${fmt(r.t)}</span><span>${i ? fmtDiff(r.t - b.t) : ''}</span></div>`).join('')
+    : '<div class="run empty">Noch keine Läufe. Rangliste mit allen kommt nach dem Prototyp.</div>';
+  $('recTime').textContent = b ? fmt(b.t) + ' s' : '–';
+  $('soundBtn').innerHTML = `Ton ${audio.muted ? 'an' : 'aus'} <kbd>M</kbd>`;
+}
+const coarseOnly = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+$('touchHint').hidden = !coarseOnly;
+
+// ---------- Spielzustand ----------
+let mode = 'menu', r = null, ev = [], keys = {}, inp = { u: 0, step: false, jump: false }, endTimer = 0, promptT = 0, rideT = 0;
+let bannerT = 0, splitT = 0, rqT = 0, liveIdx = 0, refRun = null;
+const arcPt = a => `${(90 * Math.sin(a)).toFixed(1)} ${(90 * Math.cos(a)).toFixed(1)}`;
+const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${arcPt(a1)}`;
+
+function startRun() {
+  audio.init();
+  r = createRider(); ev = []; inp = { u: 0, step: false, jump: false };
+  view.reset(); mode = 'run'; endTimer = 0; rideT = 0;
+  $('menu').hidden = true; $('result').hidden = true; $('hud').hidden = false;
+  $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; refRun = best();
+  if (params.get('s')) { r.s = +params.get('s'); r.state = 'ride'; r.v = 32; r.timing = true; r.splitIdx = T.splits.filter(x => x.s < r.s).length; r.splits = T.splits.slice(0, r.splitIdx).map(() => 0); } // Testhilfe
+}
+function toMenu() {
+  mode = 'menu'; r = null;
+  $('menu').hidden = false; $('result').hidden = true; $('hud').hidden = true;
+  renderMenu();
+}
+function flash(color) {
+  const e = $('edge'); e.style.setProperty('--edge', color);
+  e.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => e.classList.remove('on')));
+}
+function banner(text, cls = '', dur = 1.6) { const b = $('banner'); b.textContent = text; b.className = cls; b.hidden = false; bannerT = dur; }
+
+function showSplit(idx, t) {
+  const b = best(), ref = b?.splits?.[idx];
+  $('splitName').textContent = T.splits[idx].name;
+  $('splitTime').textContent = fmt(t);
+  const el = $('split');
+  el.className = 'split';
+  if (ref != null) {
+    const d = t - ref; $('splitDiff').textContent = fmtDiff(d);
+    el.classList.add(d < 0 ? 'good' : 'bad'); flash(d < 0 ? '#2ecc71' : '#e0362c'); audio.split(d < 0);
+  } else { $('splitDiff').textContent = ''; audio.split(true); }
+  el.hidden = false; splitT = 3.5;
+}
+
+function finishRun() {
+  const b = best();
+  const run = { t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), bande: r.bande, tips: r.tips, at: Date.now() };
+  const isBest = !b || run.t < b.t;
+  runs.push(run); runs = runs.slice(-200); save(runs);
+  const sorted = [...runs].sort((x, y) => x.t - y.t), rank = sorted.indexOf(run) + 1;
+  banner(isBest ? 'Bestzeit!' : 'Im Ziel', isBest ? 'green' : 'gold', 2.5);
+  flash(isBest ? '#2ecc71' : '#e0362c');
+  audio.finish(isBest);
+  $('resHead').textContent = isBest ? 'Neue Bestzeit' : 'Im Ziel';
+  $('resHead').className = 'rh' + (isBest ? ' green' : '');
+  $('resTime').textContent = fmt(run.t);
+  $('resSub').textContent = (b ? (isBest ? `${fmtDiff(run.t - b.t)} auf deine alte Bestzeit` : `${fmtDiff(run.t - b.t)} auf deine Bestzeit · Lauf ${rank} von ${runs.length}`) : 'Erster Lauf auf dieser Bahn')
+    + ` · Top ${fmt(r.vmax * 3.6, 1)} km/h`;
+  const rows = T.splits.map((s, i) => {
+    const ref = b?.splits?.[i], d = ref != null ? run.splits[i] - ref : null;
+    return `<span>${s.name}</span><b>${fmt(run.splits[i])}</b><span class="${d == null ? '' : d < 0 ? 'g' : 'r'}">${d == null ? '' : fmtDiff(d)}</span>`;
+  });
+  rows.push(`<span>Bandenkontakte</span><b>${run.bande}</b><span></span>`);
+  if (run.tips) rows.push(`<span>Gekippt</span><b>${run.tips}</b><span class="r">teuer</span>`);
+  $('resSplits').innerHTML = rows.join('');
+  endTimer = 1.8;
+}
+function crashRun(why) {
+  banner('Unfall', '', 3);
+  flash('#e0362c'); audio.crash();
+  $('resHead').textContent = 'Unfall · nicht gewertet';
+  $('resHead').className = 'rh red';
+  $('resTime').textContent = 'DNF';
+  $('resSub').textContent = why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurve hinaus. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
+  $('resSplits').innerHTML = r.splits.map((t, i) => `<span>${T.splits[i].name}</span><b>${fmt(t)}</b><span></span>`).join('');
+  endTimer = 3.2;
+}
+
+function handleEvents() {
+  for (const e of ev) {
+    switch (e.type) {
+      case 'step':
+        audio.step(e.q);
+        $('rq').textContent = e.q > 0.85 ? 'Perfekt' : e.q > 0.55 ? 'Gut' : r.steps === 1 ? '' : e.early ? 'Zu früh' : 'Zu spät';
+        rqT = 0.6; break;
+      case 'jump':
+        audio.jump(e.q);
+        banner(e.late ? 'Zu spät!' : e.q > 0.85 ? 'Perfekt drauf' : e.q > 0.5 ? 'Gut drauf' : 'Zu früh drauf', e.q > 0.85 ? 'green' : e.late ? '' : 'gold', 1.2);
+        break;
+      case 'split': showSplit(e.idx, e.t); break;
+      case 'bande': audio.bande(e.imp); flash('#e0362c'); break;
+      case 'tip': audio.tip(); flash('#e0362c'); banner('Gekippt!', '', 2.2); break;
+      case 'recover': break;
+      case 'crash': crashRun(e.why); break;
+      case 'finish': finishRun(); break;
+    }
+  }
+  ev.length = 0;
+}
+
+function updateGauge() {
+  const g = $('gauge');
+  const show = r.state === 'ride';
+  g.hidden = !show;
+  if (!show) return;
+  const S = sample(T, r.s), ip = S.idealPhi, dev = r.phi - ip;
+  const tr = arc(-S.limL, S.limR); $('gTrack').setAttribute('d', tr); $('gBack').setAttribute('d', tr);
+  $('gZone').setAttribute('d', arc(ip - LINE_TOL, ip + LINE_TOL));
+  const dot = $('gDot');
+  dot.setAttribute('cx', (90 * Math.sin(r.phi)).toFixed(1)); dot.setAttribute('cy', (90 * Math.cos(r.phi)).toFixed(1));
+  const a = Math.abs(dev), col = a < LINE_TOL ? '#2ecc71' : a < LINE_TOL * 2.2 ? '#f1c40f' : '#e0362c';
+  dot.setAttribute('fill', col);
+  let lbl = 'Auf Linie';
+  if (a >= LINE_TOL) {
+    if (Math.abs(ip) < 0.15) lbl = dev > 0 ? 'Zu weit rechts' : 'Zu weit links';
+    else lbl = Math.abs(r.phi) > Math.abs(ip) ? 'Zu hoch' : 'Zu tief';
+  }
+  const l = $('gLabel'); l.textContent = lbl; l.style.color = col;
+}
+function updateLive() {
+  const ref = refRun?.trace;
+  if (!ref) return;
+  while (liveIdx < r.trace.length) {
+    const k = liveIdx++;
+    if (ref[k] == null) continue;
+    const d = r.trace[k] - ref[k], el = $('live');
+    el.textContent = Math.abs(d) < 0.005 ? '±0,00' : fmtDiff(d); el.className = Math.abs(d) < 0.005 ? '' : d < 0 ? 'good' : 'bad'; el.hidden = false;
+  }
+}
+function updateHud(dt) {
+  updateGauge();
+  updateLive();
+  $('hudTime').textContent = fmt(r.result ?? r.t);
+  $('hudSpeed').textContent = fmt(r.v * 3.6, 1);
+  $('progFill').style.width = Math.min(100, r.s / T.finishS * 100) + '%';
+  if ((bannerT -= dt) <= 0) $('banner').hidden = true;
+  if ((splitT -= dt) <= 0) $('split').hidden = true;
+  if ((rqT -= dt) <= 0) $('rq').textContent = '';
+  const pr = $('prompt'), rh = $('rhythm');
+  let txt = '', hot = false;
+  if (r.state === 'ready') txt = '<kbd>Leertaste</kbd> im Takt drücken – anschieben!';
+  else if (r.state === 'push') {
+    if (r.s < JUMP_MIN) txt = 'Im Takt bleiben: drücken, wenn der Ring trifft';
+    else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen ab Gelb – je später, desto besser'; }
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · bleib im grünen Pfeilband' : '<kbd>↑</kbd> halten = Aero-Haltung: schneller, aber weniger Lenkung';
+  pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
+  rh.hidden = !(r.state === 'push' || r.state === 'ready');
+  if (r.state === 'push') {
+    const p = (r.age - r.lastStep) / idealInterval(r.v);
+    const ring = $('ring');
+    ring.style.transform = `scale(${1 + Math.max(0, 1 - p) * 1.4})`;
+    ring.classList.toggle('now', Math.abs(p - 1) < 0.3);
+  }
+}
+
+// ---------- Eingabe ----------
+addEventListener('keydown', e => {
+  audio.init();
+  const k = e.key;
+  if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault();
+  if (k === 'm' || k === 'M') { audio.toggle(); $('muteChip').classList.toggle('off', audio.muted); if (mode === 'menu') renderMenu(); return; }
+  if (mode === 'menu') {
+    if ((k === ' ' || k === 'Enter') && !e.repeat) startRun();
+    if (k === 'h' || k === 'H') $('help').hidden = !$('help').hidden;
+    return;
+  }
+  if (k === 'Escape') return toMenu();
+  if (k === 'r' || k === 'R') return startRun();
+  if (!$('result').hidden && (k === 'Enter' || k === ' ') && !e.repeat) return startRun();
+  if (k === ' ' && !e.repeat) inp.step = true;
+  if (k === 'ArrowDown' && !e.repeat) inp.jump = true;
+  keys[k] = true;
+});
+addEventListener('keyup', e => { keys[e.key] = false; });
+addEventListener('blur', () => { keys = {}; });
+$('goBtn').onclick = startRun;
+$('againBtn').onclick = startRun;
+$('menuBtn').onclick = toMenu;
+$('helpBtn').onclick = () => { $('help').hidden = !$('help').hidden; };
+$('soundBtn').onclick = () => { audio.init(); audio.toggle(); renderMenu(); };
+
+// ---------- Schleife ----------
+let last = performance.now(), time = 0, botNext = 0;
+const DT = 1 / 240;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  if (mode === 'run' && r) {
+    const target = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+    const n = Math.round(dt / DT) * X;
+    for (let i = 0; i < n; i++) {
+      if (BOT) {
+        if ((r.state === 'ready' || r.state === 'push') && r.age >= botNext) { inp.step = true; botNext = r.age + idealInterval(r.v); }
+        if (r.state === 'push' && r.s > JUMP_IDEAL + 2) inp.jump = true;
+        inp.u = CRASH && r.s > Math.abs(CRASH) ? Math.sign(CRASH) : botInput(r, T);
+      } else {
+        inp.u += Math.max(-7 * DT, Math.min(7 * DT, target - inp.u));
+        inp.aero = !!keys.ArrowUp;
+      }
+      step(r, T, inp, DT, ev);
+      r.vmax = Math.max(r.vmax || 0, r.v);
+    }
+    if (r.state === 'ride') rideT += dt;
+    handleEvents();
+    updateHud(dt);
+    if (endTimer > 0 && (endTimer -= dt) <= 0) $('result').hidden = false;
+    const crowd = Math.max(0, 1 - Math.min(Math.abs(r.s - 20), Math.abs(r.s - T.finishS + 30)) / 70);
+    audio.update(r.v, r.state !== 'ready' && r.state !== 'push' && r.v > 0.5, crowd, dt, r.state === 'ride' ? Math.min(1, Math.max(0, (r.scrub - 1.5) / 6)) : 0);
+    $('aeroChip').classList.toggle('on', r.aero);
+  } else audio.update(0, false, 0, dt);
+  view.update(r, dt, mode, time);
+  view.render();
+  requestAnimationFrame(frame);
+}
+renderMenu();
+if (params.has('auto')) startRun();
+requestAnimationFrame(frame);
+window.__game = { get r() { return r; }, T, sample };

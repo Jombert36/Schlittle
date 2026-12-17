@@ -1,0 +1,124 @@
+// Bahn: Mittellinie aus Geraden und Kurven (mit Übergangsbögen), Höhenprofil, Wandhöhen.
+// Reines JS ohne Three.js, damit die Simulation auch headless läuft.
+
+export const DS = 0.5;      // Abtastung in m
+export const R = 1.8;       // Radius des Eiskanal-Querschnitts in m
+const DEG = Math.PI / 180;
+const LT = 30;              // Länge der Übergangsbögen in m
+
+// ['S', Länge] Gerade · ['C', Winkel (+ = links), Radius] Kurve · ['F', Länge] Auslauf nach dem Ziel
+export const TRACK_INFO = {
+  name: 'Eiskanal Gletscherle',
+  place: 'Probebahn',
+  week: 'KW 51',
+};
+const SEGS = [
+  ['S', 55], ['C', 60, 34], ['S', 30], ['C', -110, 24], ['S', 30], ['C', 140, 22],
+  ['S', 45], ['C', -80, 30], ['C', 80, 30], ['S', 45], ['C', -320, 30], ['S', 55],
+  ['C', 115, 23], ['S', 35], ['C', -95, 22], ['S', 35], ['C', 70, 32], ['S', 70], ['F', 95],
+];
+
+export function buildTrack() {
+  const kap = [];
+  const fill = (k, len) => { for (let i = 0, n = Math.round(len / DS); i < n; i++) kap.push(k); };
+  let finishS = 0;
+  for (const sg of SEGS) {
+    if (sg[0] === 'S') fill(0, sg[1]);
+    else if (sg[0] === 'F') { finishS = kap.length * DS; fill(0, sg[1]); }
+    else {
+      const A = sg[1] * DEG, Rc = sg[2], km = Math.sign(A) / Rc;
+      const hold = Math.abs(A) * Rc - LT, nT = Math.round(LT / DS);
+      for (let i = 0; i < nT; i++) kap.push(km * (0.5 - 0.5 * Math.cos(Math.PI * (i + 0.5) / nT)));
+      fill(km, hold);
+      for (let i = 0; i < nT; i++) kap.push(km * (0.5 + 0.5 * Math.cos(Math.PI * (i + 0.5) / nT)));
+    }
+  }
+  const n = kap.length;
+  const T = {
+    n, length: (n - 1) * DS, finishS, startBeam: 15,
+    kappa: Float32Array.from(kap),
+    px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
+    fx: new Float32Array(n), fy: new Float32Array(n), fz: new Float32Array(n),
+    rx: new Float32Array(n), rz: new Float32Array(n),
+    ux: new Float32Array(n), uy: new Float32Array(n), uz: new Float32Array(n),
+    grade: new Float32Array(n), limL: new Float32Array(n), limR: new Float32Array(n),
+    bump: new Float32Array(n), dk: new Float32Array(n), idealPhi: new Float32Array(n), idealV: new Float32Array(n),
+  };
+  const gradeAt = s => {
+    if (s < 45) return 0.035;
+    if (s > finishS) return -0.17;
+    if (s > finishS - 70) return 0.03;
+    return 0.125 + 0.03 * Math.sin(s / 70) + 0.015 * Math.sin(s / 23 + 1);
+  };
+  let th = 0, x = 0, y = 0, z = 0;
+  for (let i = 0; i < n; i++) {
+    const s = i * DS, g = gradeAt(s);
+    T.px[i] = x; T.py[i] = y; T.pz[i] = z; T.grade[i] = g;
+    let fx = -Math.sin(th), fy = -g, fz = -Math.cos(th);
+    const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+    T.fx[i] = fx; T.fy[i] = fy; T.fz[i] = fz;
+    const rl = Math.hypot(fz, fx), rx = -fz / rl, rz = fx / rl;
+    T.rx[i] = rx; T.rz[i] = rz;
+    T.ux[i] = -rz * fy; T.uy[i] = rz * fx - rx * fz; T.uz[i] = rx * fy;
+    th += kap[i] * DS;
+    x += -Math.sin(th) * DS; z += -Math.cos(th) * DS; y -= g * DS;
+  }
+  // Wandhöhen (Winkel im Querschnitt): Außenwand der Kurven steigt hoch, Innenwand niedrig
+  const W = Math.round(22 / DS);
+  for (let i = 0; i < n; i++) {
+    let km = 0;
+    for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) if (Math.abs(kap[j]) > Math.abs(km)) km = kap[j];
+    const c = Math.min(1, Math.abs(km) * 38);
+    const outer = (56 + c * 54) * DEG, inner = (56 - c * 14) * DEG;
+    T.limR[i] = km > 0 ? outer : (km < 0 ? inner : 56 * DEG);
+    T.limL[i] = km < 0 ? outer : (km > 0 ? inner : 56 * DEG);
+  }
+  for (const arr of [T.limL, T.limR]) for (let pass = 0; pass < 3; pass++) {
+    const c = arr.slice();
+    for (let i = 0; i < n; i++) {
+      let sum = 0, cnt = 0;
+      for (let j = Math.max(0, i - 12); j <= Math.min(n - 1, i + 12); j++) { sum += c[j]; cnt++; }
+      arr[i] = sum / cnt;
+    }
+  }
+  for (let i = 1; i < n - 1; i++) T.dk[i] = (kap[i + 1] - kap[i - 1]) / (2 * DS);
+  // Unebenheiten (deterministisch), vor allem auf Geraden
+  for (let i = 0; i < n; i++) {
+    const s = i * DS, straight = 1 - Math.min(1, Math.abs(kap[i]) * 40);
+    T.bump[i] = 1.7 * (0.9 * Math.sin(s / 7.3 + 1.7) + 0.7 * Math.sin(s / 3.1 + 0.4) + 0.8 * Math.sin(s / 13.7 + 2.9)) * (0.35 + 0.65 * straight) * (s > 45 && s < finishS ? 1 : 0);
+  }
+  const L = finishS;
+  T.splits = [
+    { s: 65, name: 'Startzeit' },
+    { s: Math.round(L * 0.42), name: 'Zwischenzeit 1' },
+    { s: Math.round(L * 0.74), name: 'Zwischenzeit 2' },
+  ];
+  return T;
+}
+
+const out = {};
+export function sample(T, s) {
+  let f = s / DS;
+  if (f < 0) f = 0; if (f > T.n - 1.001) f = T.n - 1.001;
+  const i = f | 0, t = f - i, j = i + 1;
+  const L = a => a[i] + (a[j] - a[i]) * t;
+  out.px = L(T.px); out.py = L(T.py); out.pz = L(T.pz);
+  out.fx = L(T.fx); out.fy = L(T.fy); out.fz = L(T.fz);
+  out.rx = L(T.rx); out.rz = L(T.rz);
+  out.ux = L(T.ux); out.uy = L(T.uy); out.uz = L(T.uz);
+  out.kappa = L(T.kappa); out.grade = L(T.grade);
+  out.limL = L(T.limL); out.limR = L(T.limR); out.bump = L(T.bump);
+  out.idealPhi = L(T.idealPhi); out.dk = L(T.dk);
+  return out;
+}
+
+// Punkt im Querschnitt: phi = 0 Boden, + rechts die Wand hinauf
+export function pointAt(T, s, phi, lift = 0, target = {}) {
+  const S = sample(T, s);
+  const c = Math.cos(phi), si = Math.sin(phi);
+  const a = R * (1 - c) + lift * c, b = R * si - lift * si;
+  target.x = S.px + S.ux * a + S.rx * b;
+  target.y = S.py + S.uy * a;
+  target.z = S.pz + S.uz * a + S.rz * b;
+  return target;
+}

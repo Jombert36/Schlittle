@@ -1,0 +1,176 @@
+// Fahrphysik im Bahn-Koordinatensystem: s = Weg entlang der Bahn, phi = Winkel im Querschnitt.
+// Querbewegung ist ein Pendel im Eiskanal: Fliehkraft drückt die Wand hinauf, Schwerkraft zieht runter.
+import { sample, R, DS } from './track.js';
+
+export const P = {
+  G: 9.81,
+  KD: 5.2e-4,   // Luftwiderstand pro v²
+  MU: 0.008,    // Eisreibung
+  KS: 0.08,     // Rutschen neben der Ideallinie
+  KW: 0.02,     // Schlingern
+  KU: 0.25,     // Lenken kostet etwas
+  STEER: 3.2,   // Lenkkraft (rad/s²)
+  DAMP: 0.7,
+  AERO_KD: 0.6, // Luftwiderstand in Aero-Haltung
+  AERO_STEER: 0.7, // Lenkkraft in Aero-Haltung
+  EXIT: 0.9,    // Nachschwingen am Kurvenausgang
+  TIP_SEV: 105,// km/h + 15·Querschwung: ab hier wird Kippen zum Unfall
+};
+export const LINE_TOL = 0.13; // grüne Zone um die Ideallinie (rad)
+export const JUMP_MIN = 18, JUMP_IDEAL = 30, JUMP_MAX = 40;
+
+export function idealInterval(v) { return Math.max(0.24, 0.55 - v * 0.03); }
+
+export function createRider() {
+  return {
+    s: 0, v: 0, phi: 0, dphi: 0, u: 0, state: 'ready', age: 0, t: 0, timing: false,
+    aero: false, scrub: 0, trace: [], result: null, splits: [], splitIdx: 0, bande: 0, touch: false, tipT: 0, tips: 0,
+    lastStep: -1, steps: 0, stepQ: 0, jumpQ: 0, phiEq: 0, crashS: 0,
+  };
+}
+
+function timing(r, T, ev) {
+  if (!r.timing && r.result == null && r.state !== 'crash' && r.s >= T.startBeam) { r.timing = true; ev.push({ type: 'clock' }); }
+  while (r.timing && r.s >= 40 + 10 * r.trace.length) r.trace.push(r.t);
+  while (r.timing && r.splitIdx < T.splits.length && r.s >= T.splits[r.splitIdx].s) {
+    r.splits.push(r.t); ev.push({ type: 'split', idx: r.splitIdx, t: r.t }); r.splitIdx++;
+  }
+  if (r.timing && r.s >= T.finishS) {
+    r.timing = false; r.result = r.t; r.state = 'finish'; ev.push({ type: 'finish', t: r.t });
+  }
+}
+
+function crash(r, ev, why) {
+  r.state = 'crash'; r.timing = false; r.crashS = r.s; ev.push({ type: 'crash', why });
+}
+
+export function step(r, T, inp, dt, ev) {
+  const S = sample(T, r.s), G = P.G;
+  r.age += dt;
+  if (r.timing) r.t += dt;
+  const cosG = 1 / Math.sqrt(1 + S.grade * S.grade), sinG = S.grade * cosG;
+
+  if (r.state === 'ready') {
+    if (inp.step) { inp.step = false; r.state = 'push'; r.v = 1.4; r.lastStep = r.age; r.steps = 1; ev.push({ type: 'step', q: 1 }); }
+    inp.jump = false;
+    return;
+  }
+  if (r.state === 'push') {
+    if (inp.step) {
+      inp.step = false;
+      const d = r.age - r.lastStep, id = idealInterval(r.v);
+      const q = Math.max(0, 1 - Math.abs(d - id) / (id * 0.7));
+      r.v += (0.25 + 0.8 * q) * Math.max(0, 1 - r.v / 12.5);
+      r.lastStep = r.age; r.steps++; r.stepQ = q;
+      ev.push({ type: 'step', q, early: d < id });
+    }
+    r.v = Math.max(0.6, r.v + (G * sinG * 0.4 - 0.5) * dt);
+    r.s += r.v * dt;
+    if (inp.jump && r.s >= JUMP_MIN) {
+      const q = r.s >= JUMP_IDEAL ? 1 : 1 - (JUMP_IDEAL - r.s) / (JUMP_IDEAL - JUMP_MIN);
+      r.v += 0.3 + 0.6 * q; r.state = 'ride'; r.jumpQ = q; ev.push({ type: 'jump', q });
+    } else if (r.s > JUMP_MAX) {
+      r.v *= 0.86; r.state = 'ride'; r.jumpQ = 0; ev.push({ type: 'jump', q: 0, late: true });
+    }
+    inp.jump = false;
+    timing(r, T, ev);
+    return;
+  }
+
+  const v = r.v, cen = v * v * S.kappa;
+  r.phiEq = Math.atan2(cen, G * cosG);
+
+  if (r.state === 'tipped' || r.state === 'crash' || r.state === 'finish') {
+    r.aero = false; r.scrub = 0;
+    const k = Math.min(1, dt * (r.state === 'crash' ? 0.8 : 1.6));
+    r.phi += (r.phiEq * 0.6 - r.phi) * k; r.dphi = 0;
+    const brake = r.state === 'tipped' ? 5 : r.state === 'crash' ? 7 : 5;
+    r.v = Math.max(0, v + (G * sinG - brake) * dt);
+    if (r.state === 'tipped') {
+      r.v = Math.max(r.v, 5);
+      r.tipT -= dt;
+      if (r.tipT <= 0) { r.state = 'ride'; ev.push({ type: 'recover' }); }
+    }
+    r.s += r.v * dt;
+    if (r.s > T.length - 1) { r.s = T.length - 1; r.v = 0; }
+    timing(r, T, ev);
+    return;
+  }
+
+  // Fahrt
+  const u = inp.u;
+  r.u = u;
+  r.aero = !!inp.aero;
+  const exitKick = S.kappa * S.dk < 0 ? P.EXIT * v * v * S.dk : 0; // Kurvenausgang schlägt zur Gegenseite
+  const dd = (cen * Math.cos(r.phi) - G * cosG * Math.sin(r.phi)) / R - P.DAMP * r.dphi + P.STEER * (r.aero ? P.AERO_STEER : 1) * u + S.bump + exitKick;
+  r.dphi += dd * dt;
+  r.phi += r.dphi * dt;
+  const N = cen * Math.sin(r.phi) + G * cosG * Math.cos(r.phi) + R * r.dphi * r.dphi;
+  const dev = r.phi - r.phiEq;
+  r.scrub = v * dev * dev;
+  let a = G * sinG - P.KD * (r.aero ? P.AERO_KD : 1) * v * v - P.MU * Math.max(N, 0) - P.KS * v * dev * dev - P.KW * v * r.dphi * r.dphi - P.KU * Math.abs(u);
+
+  const side = r.phi >= 0 ? 1 : -1;
+  const lim = side > 0 ? S.limR : S.limL;
+  if (lim > 1.38) {
+    // hohe Außenwand: wer drüber hinaus will, kippt
+    r.touch = false;
+    if (Math.abs(r.phi) > lim || N < -1) {
+      if (v * 3.6 + 15 * Math.abs(r.dphi) > P.TIP_SEV) { crash(r, ev, 'kippen'); }
+      else { r.state = 'tipped'; r.tipT = 2.4; r.tips++; ev.push({ type: 'tip', v, d: r.dphi }); }
+      r.dphi = 0;
+    }
+  } else {
+    const wl = lim - 0.2;
+    if (Math.abs(r.phi) > wl) {
+      const imp = Math.max(0, r.dphi * side);
+      r.phi = side * wl;
+      if (imp > 0) r.dphi = -r.dphi * 0.35;
+      if (!r.touch && imp > 0.3) {
+        r.bande++;
+        r.v *= 1 - 0.01 - 0.012 * Math.min(imp, 3);
+        ev.push({ type: 'bande', imp });
+        if (imp > 2.8 && v > 25) crash(r, ev, 'bande');
+      }
+      a -= 1.5;
+      r.touch = true;
+    } else if (Math.abs(r.phi) < wl - 0.05) r.touch = false;
+  }
+
+  r.v = Math.max(0.5, r.v + a * dt);
+  r.s += r.v * dt;
+  timing(r, T, ev);
+}
+
+// Ideallinie: Fahrt immer im Gleichgewicht, ohne Fehler
+export function computeIdeal(T) {
+  const G = P.G;
+  let v = 0;
+  for (let i = 0; i < T.n; i++) {
+    const s = i * DS;
+    if (s < JUMP_IDEAL) { v = 11.5 * s / JUMP_IDEAL; T.idealPhi[i] = 0; T.idealV[i] = v; continue; }
+    const g = T.grade[i], cosG = 1 / Math.sqrt(1 + g * g), sinG = g * cosG;
+    const cen = v * v * T.kappa[i];
+    const phi = Math.atan2(cen, G * cosG);
+    const N = cen * Math.sin(phi) + G * cosG * Math.cos(phi);
+    const a = G * sinG - P.KD * v * v - P.MU * N - (s > T.finishS ? 5 : 0);
+    v = Math.sqrt(Math.max(1, v * v + 2 * a * DS));
+    T.idealPhi[i] = phi; T.idealV[i] = v;
+  }
+  // glätten, damit die Linie vor Kurven keinen Knick hat und früh hinaufzieht
+  const src = T.idealPhi.slice(), W = 40, sig = 16;
+  for (let i = 0; i < T.n; i++) {
+    let sw = 0, sv = 0;
+    for (let j = Math.max(0, i - W); j <= Math.min(T.n - 1, i + W); j++) { const w = Math.exp(-((j - i) ** 2) / (2 * sig * sig)); sw += w; sv += w * src[j]; }
+    T.idealPhi[i] = sv / sw;
+  }
+}
+
+// Autopilot (für Tests und die Menü-Kamera)
+export function botInput(r, T, skill = 1) {
+  const S = sample(T, r.s + r.v * 0.25);
+  const cosG = 1 / Math.sqrt(1 + S.grade * S.grade);
+  const eq = Math.atan2(r.v * r.v * S.kappa, P.G * cosG);
+  const u = (2.2 * (eq - r.phi) - 1.0 * r.dphi) * skill;
+  return Math.max(-1, Math.min(1, u));
+}
