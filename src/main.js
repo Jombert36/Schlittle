@@ -6,7 +6,9 @@ import { buildTrack, TRACK_INFO, sample } from './sim/track.js';
 import { createRider, step, computeIdeal, botInput, idealInterval, JUMP_MIN, JUMP_IDEAL, LINE_TOL } from './sim/physics.js';
 import { createScene } from './game/scene.js';
 import { createAudio } from './game/audio.js';
-import * as L from './game/local.js';
+import * as backend from './game/backend.js';
+import * as trophies from './game/trophies.js';
+import { weekOf, viennaParts, seasonWeeksUntil, seasonLabel } from './sim/time.js';
 
 const T = buildTrack();
 computeIdeal(T);
@@ -54,58 +56,128 @@ const recordGhost = (() => {
   return { t: g.result, rec, name: 'Bahnrekord' };
 })();
 
-// ---------- Menü ----------
-function weekLabel() {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(p => [p.type, p.value]));
-  const d = new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day));
-  const wd = (d.getUTCDay() + 6) % 7;
-  const mon = new Date(d); mon.setUTCDate(d.getUTCDate() - wd);
-  const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
-  const th = new Date(mon); th.setUTCDate(mon.getUTCDate() + 3);
-  const y0 = new Date(Date.UTC(th.getUTCFullYear(), 0, 1));
-  const kw = 1 + Math.round(((th - y0) / 86400000 - 3 + ((y0.getUTCDay() + 6) % 7)) / 7);
-  const dm = x => `${x.getUTCDate()}.${x.getUTCMonth() + 1}.`;
-  return `KW ${kw} · ${dm(mon)}–${dm(sun)}`;
-}
+// ---------- Menü + Systeme (wie Aufwindle) ----------
 const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TRACK_ID = 'gletscherle';
-const currentRecord = () => L.getRecord(TRACK_ID, { t: recordGhost.t, name: 'Autopilotle', rec: recordGhost.rec });
+const S = { week: weekOf(), board: [], myBest: null, record: null, ownGhost: null, name: (localStorage.getItem('schlittle.name') || '').replace(/^"|"$/g, '') };
+const weekLabel = (w = S.week) => { const a = new Date(w.start), b = new Date(w.end - 864e5), f = d => new Intl.DateTimeFormat('de-AT', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'numeric' }).format(d); return `KW ${w.number} · ${f(a)}–${f(b)}`; };
+// Bahnrekord: global gespeichert, solange keiner existiert fährt der Autopilot die Vorgabe
+const currentRecord = () => S.record && S.record.time < recordGhost.t ? { t: S.record.time, name: S.record.name, rec: S.record.rec, uid: S.record.uid } : { t: recordGhost.t, name: 'Autopilotle', rec: recordGhost.rec };
 function toast(html, dur = 2.6) { const t = $('toast'); t.innerHTML = html; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, dur * 1000); }
-function trophy(id) {
-  if (!L.unlock(id)) return;
-  const tr = L.TROPHIES.find(x => x.id === id);
-  setTimeout(() => toast(`Trophäe freigeschaltet:<b>${esc(tr.name)}</b>`, 3.2), 400 + (trophy.q = (trophy.q || 0) + 1) * 0);
-}
-function renderTrophies() {
-  const got = L.getTrophies();
-  $('trophyCount').textContent = `${Object.keys(got).length}/${L.TROPHIES.length}`;
-  $('trophyGrid').innerHTML = L.TROPHIES.map(t => {
+function trophyToasts(list) { list.forEach((tr, i) => setTimeout(() => { toast(`<span class="ti">${tr.icon}</span>Neue Trophäe<b>${esc(tr.name)}</b><small>${esc(tr.desc)}</small>`, 3.4); audio.split?.(true); }, 500 + i * 3600)); }
+function cabinetHtml(doc, own) {
+  const got = doc.got || {}, n = trophies.TROPHIES.filter(t => got[t.id]).length;
+  const list = own ? trophies.TROPHIES : trophies.TROPHIES.filter(t => got[t.id] || !t.hidden);
+  const d = ts => new Intl.DateTimeFormat('de-AT', { day: 'numeric', month: 'numeric', year: '2-digit' }).format(new Date(ts));
+  return `<div class="tsub">${n} von ${trophies.TROPHIES.length}</div><div id="trophyGrid">` + list.map(t => {
     const g = got[t.id], hide = t.hidden && !g;
-    return `<div class="tro${g ? ' got' : ''}"><b>${hide ? '???' : esc(t.name)}</b><span>${hide ? 'Versteckte Trophäe' : esc(t.desc)}</span></div>`;
-  }).join('');
+    return `<div class="tro${g ? ' got' : ''}"><i>${hide ? '?' : t.icon}</i><b>${hide ? '???' : esc(t.name)}</b><span>${hide ? 'Versteckte Trophäe' : esc(t.desc)}</span>${g ? `<em>${d(g)}</em>` : ''}</div>`;
+  }).join('') + '</div>';
 }
-function openModal(id) { $(id).hidden = false; if (id === 'nameModal') { $('nameInput').value = L.getName(); setTimeout(() => $('nameInput').focus(), 30); } if (id === 'trophyModal') renderTrophies(); }
-const modalOpen = () => !$('nameModal').hidden || !$('trophyModal').hidden;
-function saveName() {
-  const n = $('nameInput').value.trim();
+// großes Fenster für Trophäen, Weltcup, Statistik
+function panel(title, sub, tabs = '') {
+  $('panel').hidden = false;
+  $('panelBox').innerHTML = `<div class="rh">${title}</div>${sub ? `<div class="psub">${sub}</div>` : ''}<div class="ptabs">${tabs}<button class="sb" id="pclose">Zurück <kbd>Esc</kbd></button></div><div id="pbody" class="pbody muted">Lade …</div>`;
+  $('pclose').onclick = closePanel;
+  return $('pbody');
+}
+const closePanel = () => { $('panel').hidden = true; panelKind = null; };
+let panelKind = null;
+async function showTrophies(name = S.name) {
+  const own = backend.isMe({ name });
+  panelKind = 'trophies';
+  const body = panel(own ? 'Deine Trophäen' : esc(name), own ? 'Jede Trophäe gibt es einmal. Versteckte musst du erst finden.' : 'Trophäen');
+  try { const doc = own ? await trophies.myTrophies(true) : await backend.getTrophies(name); body.classList.remove('muted'); body.innerHTML = own || Object.keys(doc.got || {}).length ? cabinetHtml(doc, own) : 'Noch keine Trophäen.'; }
+  catch (e) { console.error(e); body.textContent = 'Konnte nicht geladen werden. Internet weg?'; }
+}
+const nameLinks = el => el.querySelectorAll('[data-n]').forEach(a => { a.onclick = ev2 => { ev2.preventDefault(); showTrophies(a.dataset.n); }; });
+async function showBoard(tab = 'week') {
+  panelKind = 'board';
+  const tabs = `<button class="sb${tab === 'week' ? ' on' : ''}" data-t="week">Woche <kbd>L</kbd></button><button class="sb${tab === 'season' ? ' on' : ''}" data-t="season">Weltcup <kbd>W</kbd></button>`;
+  const body = panel(tab === 'week' ? 'Rangliste · ' + esc(TRACK_INFO.name) : 'Gesamtweltcup · ' + seasonLabel(S.week.season),
+    tab === 'week' ? weekLabel() + ' · schnellste Zeit zählt · Top 30 bekommen Weltcup-Punkte' : 'Weltcup-Punkte der Top 30 jeder Woche, laufende Woche vorläufig', tabs);
+  $('panelBox').querySelectorAll('[data-t]').forEach(b => { b.onclick = () => showBoard(b.dataset.t); });
+  try {
+    let html;
+    if (tab === 'week') {
+      const rows = S.board = await backend.getBoard(S.week.id, 100);
+      html = rows.length ? `<table><thead><tr><th>#</th><th>Name</th><th class="num">Startzeit</th><th class="num">Zeit</th><th class="num">Rückstand</th><th class="num">Punkte</th></tr></thead><tbody>${rows.map(x => `<tr class="${backend.isMe(x) ? 'me' : ''}"><td>${x.rank}</td><td><a href="#" data-n="${esc(x.name)}">${esc(x.name)}</a>${x.demo ? ' <span class="bt">Demo</span>' : ''}</td><td class="num">${x.splits?.[0] != null ? fmt(x.splits[0]) : '–'}</td><td class="num"><b>${fmt(x.time)}</b></td><td class="num">${x.rank > 1 ? '+' + fmt(x.time - rows[0].time) : ''}</td><td class="num">${x.wc || ''}</td></tr>`).join('')}</tbody></table>` : 'Noch keine Zeiten diese Woche.';
+    } else {
+      const rows = await backend.getSeasonStandings(seasonWeeksUntil(S.week), S.week.id);
+      html = rows.length ? `<table><thead><tr><th>#</th><th>Name</th><th class="num">Siege</th><th class="num">Punkteränge</th><th class="num">Punkte</th></tr></thead><tbody>${rows.map(x => `<tr class="${backend.isMe(x) ? 'me' : ''}"><td>${x.rank}</td><td><a href="#" data-n="${esc(x.name)}">${esc(x.name)}</a></td><td class="num">${x.wins}</td><td class="num">${x.starts}</td><td class="num"><b>${x.points}</b></td></tr>`).join('')}</tbody></table>` : 'Noch keine Punkte in dieser Saison.';
+    }
+    if (panelKind !== 'board') return;
+    body.classList.remove('muted'); body.innerHTML = html; nameLinks(body);
+  } catch (e) { console.error(e); body.textContent = 'Konnte nicht geladen werden. Internet weg?'; }
+}
+async function showStats() {
+  panelKind = 'stats';
+  const body = panel('Deine Statistik · ' + seasonLabel(S.week.season), esc(S.name));
+  try {
+    const all = await backend.getMyResults();
+    const mine = all.filter(x => x.season === S.week.season).sort((a, b) => (a.weekId < b.weekId ? 1 : -1));
+    for (const x of mine) { x.rank = await backend.rankOf(x.weekId, x.time); x.wc = backend.wcPoints(x.rank); }
+    const st = await backend.getSeasonStandings(seasonWeeksUntil(S.week), S.week.id);
+    const doc = await trophies.myTrophies(true).catch(() => null);
+    if (panelKind !== 'stats') return;
+    const me = st.find(x => backend.isMe(x)), rec = currentRecord(), cnt = f => mine.filter(f).length;
+    const bestT = mine.length ? mine.reduce((a, b) => (b.time < a.time ? b : a)) : null;
+    body.classList.remove('muted');
+    body.innerHTML = `<div class="facts">
+      <div class="fact"><b>${me ? me.rank + '.' : '–'}</b>im Weltcup</div>
+      <div class="fact"><b>${mine.reduce((a, x) => a + x.wc, 0)}</b>WC-Punkte</div>
+      <div class="fact"><b>${cnt(x => x.rank === 1)}</b>Siege</div>
+      <div class="fact"><b>${cnt(x => x.rank <= 3)}</b>Podestplätze</div>
+      <div class="fact"><b>${cnt(x => x.rank <= 10)}</b>Top 10</div>
+      <div class="fact"><b>${backend.isMe(rec) ? 1 : 0}</b>Bahnrekorde</div>
+      <div class="fact"><b>${mine.length}</b>Wochen gefahren</div>
+      <div class="fact"><b>${doc?.c?.runs || 0}</b>Läufe gesamt</div>
+      <div class="fact"><b>${bestT ? fmt(bestT.time) : '–'}</b>Beste Zeit</div>
+    </div>` + (mine.length ? `<table><thead><tr><th>KW</th><th>Bahn</th><th class="num">Zeit</th><th class="num">Rang</th><th class="num">WC</th></tr></thead><tbody>${mine.map(x => `<tr><td>${esc(x.weekId.split('-W')[1])}</td><td>${esc(x.trackName || TRACK_INFO.name)}</td><td class="num">${fmt(x.time)}</td><td class="num">${x.rank}</td><td class="num">${x.wc || ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Noch keine Zeiten in dieser Saison.</p>');
+  } catch (e) { console.error(e); body.textContent = 'Konnte nicht geladen werden.'; }
+}
+function openModal(id) { $(id).hidden = false; if (id === 'nameModal') { $('nameInput').value = S.name; setTimeout(() => $('nameInput').focus(), 30); } }
+const modalOpen = () => !$('nameModal').hidden || !$('panel').hidden;
+async function saveName() {
+  const n = $('nameInput').value.trim().slice(0, 24);
   if (!n) { $('nameInput').focus(); return; }
-  L.setName(n); $('nameModal').hidden = true; $('hudName').textContent = n; renderMenu();
+  S.name = n; localStorage.setItem('schlittle.name', n);
+  $('nameModal').hidden = true; $('hudName').textContent = n;
+  trophies.resetTrophyCache();
+  await backend.renameMe(S.week.id, n).catch(console.error);
+  refresh();
 }
 function shareText() {
-  const wk = L.weekInfo(), rows = L.leaderboard(wk.id, L.getName(), runs, { name: 'Autopilotle', t: recordGhost.t }), me = rows.find(r => r.me);
+  const me = S.myBest, row = S.board.find(x => backend.isMe(x));
   const spr = ['Bist du schneller als ich?', 'Kopf voraus und durch!', 'Trau dich in den Eiskanal.', 'Mach mir das nach.'];
-  const line = me ? `🏆 ${fmt(me.t)} s · Rang ${me.rank} von ${rows.length} (${wk.label.split(' ·')[0]})` : '';
-  return `Schlittle 🏔 ${spr[(Math.random() * spr.length) | 0]}\n${line}\nhttps://schlittle.web.app`;
+  const line = me ? `\n🏔 ${fmt(me.time)} s${row ? ` · Platz ${row.rank}` : ''} im „${TRACK_INFO.name}“ (KW ${S.week.number})` : '';
+  return `🏆 ${spr[(Math.random() * spr.length) | 0]}${line}\n👉 ${SITE}`;
 }
+const SITE = /^https?:\/\/[^/]*\.(web|firebase)app/.test(location.origin) ? location.origin + '/' : 'https://schlittle.web.app';
 async function share() {
   const text = shareText();
-  if (coarseOnly && navigator.share) { try { await navigator.share({ text }); return; } catch { /* weiter mit Kopieren */ } }
+  if (coarseOnly && navigator.share) { try { await navigator.share({ title: 'Schlittle', text }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text); toast('Kopiert – jetzt einfügen und verschicken'); }
   catch { toast('Kopieren ging nicht. Text: ' + esc(text).replace(/\n/g, ' ')); }
 }
+// Rangliste, eigene Bestzeit, Rekord und eigenen Ghost neu laden
+async function refresh() {
+  try {
+    const [board, mine, rec] = await Promise.all([backend.getBoard(S.week.id, 100), backend.getMyResult(S.week.id), backend.getTrackRecord(TRACK_ID)]);
+    S.board = board; S.myBest = mine; S.record = rec;
+    const local = best();
+    if (mine && (!local?.rec || local.t > mine.time + 0.005) && (!S.ownGhost || S.ownGhost.time > mine.time)) S.ownGhost = await backend.getMyGhost(S.week.id).catch(() => null);
+  } catch (e) { console.error(e); toast('Verbindung zur Rangliste fehlgeschlagen'); }
+  if (mode === 'menu') renderMenu();
+}
+let trophyCheckAt = 0;
+function maybeCheckTrophies() {
+  if (!S.name || Date.now() - trophyCheckAt < 10 * 60 * 1000) return;
+  trophyCheckAt = Date.now();
+  trophies.checkFinished(S.week).then(trophyToasts).catch(console.error);
+}
 function renderMenu() {
-  const wk = L.weekInfo();
-  $('weekLabel').textContent = wk.label;
+  $('weekLabel').textContent = weekLabel();
   $('trackName').textContent = TRACK_INFO.name;
   let curves = 0, inC = false;
   for (let i = 0; i < T.n; i++) { const c = Math.sign(Math.abs(T.kappa[i]) > 0.004 ? T.kappa[i] : 0); if (c && c !== inC) curves++; inC = c; }
@@ -113,18 +185,24 @@ function renderMenu() {
   $('trackInfo').textContent = `${TRACK_INFO.place} · ${Math.round(T.finishS).toLocaleString('de-AT')} m · ${curves} Kurven · ${Math.round(drop)} m Gefälle`;
   let vmax = 0; for (let i = 0; i < T.n; i++) vmax = Math.max(vmax, T.idealV[i]);
   $('pills').innerHTML = `<span>Läufe <b>${runs.length}</b></span><span>Ideal-Topspeed <b>${fmt(vmax * 3.6, 0)} km/h</b></span>`;
-  const name = L.getName();
-  const rows = L.leaderboard(wk.id, name, runs, { name: 'Autopilotle', t: recordGhost.t });
-  $('boardInfo').textContent = `${rows.length} Fahrer`;
-  $('runs').innerHTML = rows.map(r => `<div class="run${r.me ? ' me' : ''}"><span class="p">${r.rank}</span><span><span class="nm2">${esc(r.name)}</span>${r.bot ? '<span class="bt">Demo</span>' : ''}</span><span>${fmt(r.t)}</span><span>${r.points}</span></div>`).join('');
+  const rows = S.board.slice(0, 10), me = S.board.find(x => backend.isMe(x));
+  if (me && !rows.includes(me)) rows.push(me);
+  $('boardInfo').textContent = `${S.board.length} Fahrer · noch ${untilEnd()}`;
+  $('runs').innerHTML = rows.length ? rows.map(x => `<div class="run${backend.isMe(x) ? ' me' : ''}"><span class="p">${x.rank}</span><span><a href="#" class="nm2" data-n="${esc(x.name)}">${esc(x.name)}</a>${x.demo ? '<span class="bt">Demo</span>' : ''}</span><span>${fmt(x.time)}</span><span>${x.wc || ''}</span></div>`).join('') : '<div class="run empty">Noch keine Zeiten diese Woche. Fahr die erste!</div>';
+  nameLinks($('runs'));
   const rec = currentRecord();
   $('recTime').textContent = fmt(rec.t) + ' s';
   $('recName').textContent = rec.name;
-  const me = rows.find(r => r.me);
-  $('myBestText').textContent = me ? `Dein Bestes: ${fmt(me.t)} s · Rang ${me.rank} · ${me.points} Punkte` : 'Noch keine Zeit diese Woche';
-  $('shareBtn').hidden = !me;
-  $('footName').textContent = name || '–';
+  $('myBestText').textContent = S.myBest ? `Dein Bestes: ${fmt(S.myBest.time)} s · Rang ${me?.rank ?? '–'} · ${me?.wc || 0} Punkte` : 'Noch keine Zeit diese Woche';
+  $('shareBtn').hidden = !S.myBest;
+  $('footName').textContent = S.name || '–';
+  $('modeInfo').textContent = backend.ONLINE ? 'Online-Rangliste' : 'Testmodus: Rangliste mit Demo-Fahrern, nur lokal';
   $('soundBtn').innerHTML = `Ton ${audio.muted ? 'an' : 'aus'} <kbd>M</kbd>`;
+  maybeCheckTrophies();
+}
+function untilEnd() {
+  const ms = S.week.end - Date.now(), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24;
+  return d > 0 ? `${d} T ${h} Std` : `${h} Std ${Math.floor(ms / 6e4) % 60} Min`;
 }
 const coarseOnly = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
 $('touchHint').hidden = !coarseOnly;
@@ -137,17 +215,19 @@ const arcPt = a => `${(90 * Math.sin(a)).toFixed(1)} ${(90 * Math.cos(a)).toFixe
 const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${arcPt(a1)}`;
 
 function startRun() {
-  if (!L.getName()) { openModal('nameModal'); return; }
+  if (!S.name) { openModal('nameModal'); return; }
+  if (weekOf().id !== S.week.id) { S.week = weekOf(); S.board = []; S.myBest = null; S.ownGhost = null; refresh(); } // neue Woche
+  closePanel();
   audio.init();
-  if (L.countStart() >= 100) trophy('saint');
-  $('hudName').textContent = L.getName();
+  $('hudName').textContent = S.name;
   recGhostRec = currentRecord().rec || recordGhost.rec;
   r = createRider(); ev = []; inp = { u: 0, step: false, jump: false };
   view.reset(); mode = 'run'; endTimer = 0; rideT = 0;
   $('menu').hidden = true; $('result').hidden = true; $('hud').hidden = false;
   $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; beatNext = 1e9; beatLast = -1; refRun = best(); curRec = []; view.hideGhosts();
+  if (S.ownGhost && (!refRun?.rec || S.ownGhost.time < refRun.t - 0.005)) refRun = { t: S.ownGhost.time, rec: S.ownGhost.rec, splits: S.myBest?.splits, trace: null };
   const own = refRun?.rec ? refRun : null;
-  $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(recordGhost.t)}` + (own ? `<span class="gk own"></span>Deine Bestzeit ${fmt(own.t)}` : '');
+  $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(currentRecord().t)}` + (own ? `<span class="gk own"></span>Deine Bestzeit ${fmt(own.t)}` : '');
   if (params.get('s')) { r.s = +params.get('s'); r.state = 'ride'; r.v = 32; r.timing = true; r.splitIdx = T.splits.filter(x => x.s < r.s).length; r.splits = T.splits.slice(0, r.splitIdx).map(() => 0); } // Testhilfe
 }
 function toMenu() {
@@ -177,7 +257,7 @@ function showSplit(idx, t) {
 function finishRun() {
   const b = best();
   const recBefore = currentRecord();
-  const run = { week: L.weekInfo().id, t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), rec: curRec, bande: r.bande, tips: r.tips, at: Date.now() };
+  const run = { week: S.week.id, t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), rec: curRec, bande: r.bande, tips: r.tips, at: Date.now() };
   const isBest = !b || run.t < b.t;
   runs.push(run); runs = runs.slice(-200);
   for (const x of runs) if (x !== best() && x.rec) delete x.rec; // nur die Bestzeit behält ihr Replay
@@ -199,18 +279,22 @@ function finishRun() {
   if (run.tips) rows.push(`<span>Gekippt</span><b>${run.tips}</b><span class="r">teuer</span>`);
   $('resSplits').innerHTML = rows.join('');
   endTimer = 1.8;
-  // Bahnrekord + Trophäen
-  if (L.submitRecord(TRACK_ID, { t: run.t, name: L.getName() || 'Du', rec: curRec }) && run.t < recBefore.t) { trophy('record'); banner('Bahnrekord!', 'green', 3); }
-  trophy('first');
-  if (run.bande === 0 && run.tips === 0) trophy('clean');
-  if (run.splits[0] != null && run.splits[0] < 4.78) trophy('rocket');
-  if ((r.aeroTotal || 0) >= 20) trophy('aero');
-  if (fmt(run.t) === '55,55') trophy('schnaps');
-  if (Math.abs(run.t - recBefore.t - 0.01) < 0.005) trophy('krimi');
-  const vh = L.viennaParts().h; if (vh >= 2 && vh < 4) trophy('night');
+  // Online speichern: Wochenzeit (nur wenn schneller), Bahnrekord, Trophäen
+  const frames = curRec.slice(), splits = run.splits.map(x => +x.toFixed(2)), time = +run.t.toFixed(2);
+  (async () => {
+    try {
+      const res = await backend.submitResult({ weekId: S.week.id, season: S.week.season, track: TRACK_ID, trackName: TRACK_INFO.name, name: S.name, time, splits }, frames);
+      if (res.improved) { S.myBest = { time, splits }; S.ownGhost = null; }
+      let newRecord = false;
+      if (time < recBefore.t) newRecord = await backend.submitRecord(TRACK_ID, S.name, time, S.week.id, frames);
+      if (newRecord) { banner('Bahnrekord!', 'green', 3); S.record = { time, name: S.name, rec: frames, uid: backend.myUid() }; }
+      trophyToasts(await trophies.afterRun({ time, crashed: false, splits, bande: run.bande, tips: run.tips, aeroT: r?.aeroTotal || 0, record: { time: recBefore.t }, newRecord }));
+      S.board = await backend.getBoard(S.week.id, 100);
+    } catch (e) { console.error(e); toast('Zeit konnte nicht gespeichert werden. Internet weg?'); }
+  })();
 }
 function crashRun(why) {
-  trophy('splat');
+  trophies.afterRun({ crashed: true }).then(trophyToasts).catch(console.error);
   banner('Unfall', '', 3);
   flash('#e0362c'); audio.crash();
   $('resHead').textContent = 'Unfall · nicht gewertet';
@@ -235,7 +319,7 @@ function handleEvents() {
         banner(e.late ? 'Zu spät!' : e.q > 0.85 ? 'Perfekt drauf' : e.q > 0.5 ? 'Gut drauf' : 'Zu früh drauf', e.q > 0.85 ? 'green' : e.late ? '' : 'gold', 1.2);
         break;
       case 'split': showSplit(e.idx, e.t); break;
-      case 'bande': audio.bande(e.imp); flash('#e0362c'); if (r.bande >= 10) trophy('banden'); break;
+      case 'bande': audio.bande(e.imp); flash('#e0362c'); break;
       case 'tip': audio.tip(); flash('#e0362c'); banner(e.aero ? 'Mit Kopf unten gekippt!' : 'Gekippt!', '', 2.2); break;
       case 'recover': break;
       case 'crash': crashRun(e.why); break;
@@ -304,15 +388,23 @@ function updateHud(dt) {
 // ---------- Eingabe ----------
 addEventListener('keydown', e => {
   const k = e.key;
-  if (!$('nameModal').hidden) { if (k === 'Enter') saveName(); if (k === 'Escape' && L.getName()) $('nameModal').hidden = true; return; }
-  if (!$('trophyModal').hidden) { if (k === 'Escape' || k === 'p' || k === 'P') $('trophyModal').hidden = true; return; }
+  if (!$('nameModal').hidden) { if (k === 'Enter') saveName(); if (k === 'Escape' && S.name) $('nameModal').hidden = true; return; }
+  if (!$('panel').hidden) {
+    const kl = k.toLowerCase();
+    if (k === 'Escape' || (kl === 'p' && panelKind === 'trophies') || (kl === 's' && panelKind === 'stats')) closePanel();
+    else if (kl === 'l' || kl === 'w') showBoard(kl === 'l' ? 'week' : 'season');
+    return;
+  }
   audio.init();
   if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault();
   if (k === 'm' || k === 'M') { audio.toggle(); $('muteChip').classList.toggle('off', audio.muted); if (mode === 'menu') renderMenu(); return; }
   if (mode === 'menu') {
     if ((k === ' ' || k === 'Enter') && !e.repeat) startRun();
     if (k === 'h' || k === 'H') $('help').hidden = !$('help').hidden;
-    if (k === 'p' || k === 'P') openModal('trophyModal');
+    if (k === 'p' || k === 'P') showTrophies();
+    if (k === 'l' || k === 'L') showBoard('week');
+    if (k === 'w' || k === 'W') showBoard('season');
+    if (k === 's' || k === 'S') showStats();
     if (k === 't' || k === 'T') share();
     return;
   }
@@ -328,7 +420,7 @@ addEventListener('keyup', e => { keys[e.key] = false; });
 addEventListener('blur', () => { keys = {}; });
 $('goBtn').onclick = startRun;
 $('shareBtn').onclick = share; $('shareBtn2').onclick = share;
-$('trophyBtn').onclick = () => openModal('trophyModal'); $('trophyClose').onclick = () => { $('trophyModal').hidden = true; };
+$('trophyBtn').onclick = () => showTrophies(); $('boardBtn').onclick = () => showBoard('week'); $('wcBtn').onclick = () => showBoard('season'); $('statsBtn').onclick = showStats;
 $('nameOk').onclick = saveName;
 $('renameLink').onclick = e => { e.preventDefault(); openModal('nameModal'); };
 $('againBtn').onclick = startRun;
@@ -378,9 +470,11 @@ function frame(now) {
   view.render();
   requestAnimationFrame(frame);
 }
-if (params.get('name')) L.setName(params.get('name')); // Testhilfe
+if (params.get('name')) { S.name = params.get('name'); localStorage.setItem('schlittle.name', S.name); } // Testhilfe
+backend.setPlayerName(S.name);
 renderMenu();
-if (!L.getName()) openModal('nameModal');
+backend.initBackend().then(() => { backend.seedDemo(S.week, recordGhost.t, TRACK_ID); return refresh(); }).catch(e => { console.error(e); toast('Verbindung zur Rangliste fehlgeschlagen'); });
+if (!S.name) openModal('nameModal');
 if (params.has('auto')) startRun();
 requestAnimationFrame(frame);
 window.__game = { get r() { return r; }, T, sample };

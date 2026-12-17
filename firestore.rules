@@ -1,0 +1,44 @@
+rules_version = '2';
+// Schlittle: jeder darf lesen. Der Fahrername ist die Identität (uid = 'n:' + Name), angemeldet (anonym) muss man trotzdem sein.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function ownId(id) { return id == request.resource.data.weekId + '_' + request.resource.data.uid; }
+    function onlyName() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']); }
+    function validName() { return request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24; }
+    function validTime() { return request.resource.data.time is number && request.resource.data.time > 20 && request.resource.data.time < 600; }
+
+    // Wochenzeit: nur überschreiben, wenn schneller (oder nur Groß-/Kleinschreibung des Namens)
+    match /results/{id} {
+      allow read: if true;
+      allow create: if signedIn() && ownId(id) && validName() && validTime();
+      allow update: if signedIn() && ownId(id) && validName()
+        && ((validTime() && request.resource.data.time < resource.data.time) || onlyName());
+      allow delete: if false;
+    }
+    // Ghost der eigenen Wochenbestzeit
+    match /ghosts/{id} {
+      allow read: if true;
+      allow create, update: if signedIn() && ownId(id)
+        && request.resource.data.frames is string && request.resource.data.frames.size() < 300000;
+      allow delete: if false;
+    }
+    // Bahnrekord pro Bahn (ewig, mit Ghost): nur überschreiben, wenn schneller
+    match /records/{id} {
+      allow read: if true;
+      allow create: if signedIn() && validName() && validTime() && request.resource.data.track is string
+        && request.resource.data.frames is string && request.resource.data.frames.size() < 300000;
+      allow update: if signedIn() && validName() && validTime()
+        && request.resource.data.time < resource.data.time
+        && request.resource.data.frames is string && request.resource.data.frames.size() < 300000;
+      allow delete: if false;
+    }
+    // Trophäen pro Fahrer (Dokument-ID = 'n:' + Name)
+    match /trophies/{id} {
+      allow read: if true;
+      allow create, update: if signedIn() && validName()
+        && request.resource.data.got is map && request.resource.data.c is map;
+      allow delete: if false;
+    }
+  }
+}

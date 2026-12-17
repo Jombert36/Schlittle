@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource/bebas-neue": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
+    "firebase": "^13.5.1",
     "three": "^0.187.0"
   },
   "devDependencies": {

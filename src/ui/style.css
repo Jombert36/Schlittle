@@ -150,3 +150,28 @@ button { font: inherit; cursor: pointer; }
 @keyframes hit { 0% { transform: scale(1.35); box-shadow: 0 0 40px var(--green); border-color: var(--green); } 100% { transform: scale(1); } }
 @keyframes miss { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-8px); border-color: var(--red); } 70% { transform: translateX(8px); } }
 @media (prefers-reduced-motion: reduce) { #rhythm .target { animation: none; } }
+
+/* ---- Fenster: Rangliste, Weltcup, Statistik, Trophäen ---- */
+.mcard.panel { width: min(900px, 94vw); max-height: 88vh; display: flex; flex-direction: column; text-align: left; }
+.mcard.panel .rh { text-align: left; padding-left: 24px; }
+.psub { color: #b9c2dd; font-size: 15px; padding: 8px 24px 0; }
+.ptabs { display: flex; gap: 10px; padding: 14px 24px 6px; }
+.ptabs #pclose { margin-left: auto; }
+.ptabs .sb { font-size: 17px; padding: 7px 16px; opacity: .65; } .ptabs .sb.on, .ptabs #pclose { opacity: 1; }
+.pbody { overflow-y: auto; padding: 8px 24px 4px; }
+.pbody.muted, .muted { color: #8fa0d8; }
+.pbody table { width: 100%; border-collapse: collapse; font-size: 16px; margin-top: 6px; }
+.pbody th { font-family: var(--title); font-weight: 400; font-size: 19px; color: #8fa0d8; text-align: left; padding: 4px 8px; }
+.pbody td { padding: 7px 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.pbody .num { text-align: right; } .pbody tr.me td { background: #4a4540; }
+.pbody a, .run a.nm2 { color: inherit; text-decoration: none; } .pbody a:hover, .run a.nm2:hover { color: var(--gold); }
+.pbody .bt { font-size: 12px; color: #8fa0d8; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.fact { background: var(--navy2); border-radius: 8px; padding: 10px 14px; color: #c8d0ea; font-size: 14px; }
+.fact b { display: block; font-family: var(--title); font-weight: 400; font-size: 32px; color: #fff; }
+.tsub { color: #b9c2dd; margin-bottom: 8px; }
+.tro { position: relative; padding-left: 56px !important; }
+.tro i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 28px; }
+.tro em { display: block; font-style: normal; font-size: 12px; color: var(--gold); margin-top: 2px; }
+#toast .ti { font-size: 26px; margin-right: 8px; } #toast small { display: block; font-size: 13px; color: rgba(29,36,64,.8); }
+.pbody #trophyGrid { padding: 4px 0 10px; }

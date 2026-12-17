@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Schlittle</title>
+<meta name="description" content="Bist du schneller als ich? Jede Woche eine Bahn, die schnellste Zeit zählt.">
+<meta property="og:title" content="Schlittle">
+<meta property="og:description" content="Bist du schneller als ich? Jede Woche eine Bahn, die schnellste Zeit zählt.">
+<meta property="og:type" content="website">
 <meta name="claude:search" content="Schlittle ist ein Skeleton-Rennspiel im Browser: kopfüber im Eiskanal, Anschieben im Takt, Lenken mit den Pfeiltasten, Zeitmessung auf die Hundertstel. Low-Poly-3D mit TV-Einblendungen, Tag und Nacht nach Wiener Sonnenstand. Wintersportspiel, Rodel, Bob.">
 </head>
 <body>
@@ -41,16 +45,19 @@
   <div class="mybest" id="myBest"><span id="myBestText"></span><button class="share" id="shareBtn">Teilen <kbd>T</kbd></button></div>
   <button class="go" id="goBtn">Los <kbd>Leertaste</kbd></button>
   <div class="small">
+    <button class="sb" id="boardBtn">Rangliste <kbd>L</kbd></button>
+    <button class="sb" id="wcBtn">Weltcup <kbd>W</kbd></button>
+    <button class="sb" id="statsBtn">Statistik <kbd>S</kbd></button>
     <button class="sb" id="trophyBtn">Trophäen <kbd>P</kbd></button>
     <button class="sb" id="helpBtn">Steuerung <kbd>H</kbd></button>
     <button class="sb" id="soundBtn">Ton <kbd>M</kbd></button>
   </div>
-  <div class="foot"><b id="footName"></b> · <a href="#" id="renameLink">Name ändern</a> · Testmodus: Rangliste mit Demo-Fahrern, nur lokal</div>
+  <div class="foot"><b id="footName"></b> · <a href="#" id="renameLink">Name ändern</a> · <span id="modeInfo"></span></div>
   <div class="help" id="help" hidden>
     <b>Start:</b> <kbd>Leertaste</kbd> im Takt drücken: Ein Ring zieht sich zusammen, drück, wenn er den Kreis trifft. Mit dem Tempo wird der Takt schneller. Die Zeit läuft erst ab der Startlinie am Ende der Anschubzone.<br>
-    <b>Aufspringen:</b> <kbd>↓</kbd> kurz vor der roten Startlinie. Die Zeit läuft ab deinem ersten Schritt.<br>
+    <b>Aufspringen:</b> <kbd>↓</kbd> kurz vor der roten Startlinie.<br>
     <b>Fahrt:</b> <kbd>←</kbd> <kbd>→</kbd> lenken. Fährst du unsauber, rutschst du (Eisspray, Kratzen). Ghosts: gold = Bahnrekord, hellblau = deine Bestzeit. <kbd>↑</kbd> halten = Aero: deutlich schneller. Aber je schneller, desto höher drückt's dich in der Kurve. Wer über die Kante kommt, kracht.  Am Kurvenausgang schwingt's dich zur Gegenseite. Bande kostet Zeit, zu hoch in der Kurve kippst du. Bei Vollgas wird's ein Unfall.<br>
-    <b>Sonst:</b> <kbd>R</kbd> Neustart · <kbd>Esc</kbd> Menü · <kbd>M</kbd> Ton
+    <b>Sonst:</b> <kbd>R</kbd> Neustart · <kbd>Esc</kbd> Menü · <kbd>M</kbd> Ton · <kbd>L</kbd> Rangliste · <kbd>W</kbd> Weltcup · <kbd>S</kbd> Statistik · <kbd>P</kbd> Trophäen · <kbd>T</kbd> Teilen
   </div>
 </div>
 
@@ -69,13 +76,7 @@
     <button class="go sm" id="nameOk">Passt <kbd>Enter</kbd></button>
   </div>
 </div>
-<div id="trophyModal" class="modal" hidden>
-  <div class="mcard wide">
-    <div class="rh">Trophäen <span id="trophyCount"></span></div>
-    <div id="trophyGrid"></div>
-    <button class="sb" id="trophyClose">Schließen <kbd>Esc</kbd></button>
-  </div>
-</div>
+<div id="panel" class="modal" hidden><div class="mcard wide panel" id="panelBox"></div></div>
 <div id="toast" hidden></div>
 <script type="module" src="/src/main.js"></script>
 </body>

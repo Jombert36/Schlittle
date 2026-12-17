@@ -1,0 +1,6 @@
+# Einträge, die beim nächsten Push aus der Datenbank gelöscht werden (eine Pfadangabe pro Zeile).
+# Beispiel für den Fahrer "Testle" in KW 52:
+#   results/2026-W52_n:testle
+#   ghosts/2026-W52_n:testle
+#   trophies/n:testle
+# Nach dem Löschen kann die Liste leer gemacht werden; schon gelöschte Pfade schaden nicht.

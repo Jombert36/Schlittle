@@ -1,0 +1,36 @@
+name: Deploy auf Firebase
+
+# Läuft bei jedem Push auf main und kann auf GitHub unter "Actions" auch per Knopf gestartet werden.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      # Schlüssel aus dem GitHub-Secret FIREBASE_SERVICE_ACCOUNT
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Hosting-Seite "schlittle" anlegen (nur beim ersten Mal)
+        run: npx -y firebase-tools@15 hosting:sites:get schlittle --project schlittle --non-interactive || npx -y firebase-tools@15 hosting:sites:create schlittle --project schlittle --non-interactive
+
+      - name: Deploy (Webseite, Datenbank-Regeln, Indizes)
+        run: npx -y firebase-tools@15 deploy --only hosting,firestore --project schlittle --non-interactive --force
