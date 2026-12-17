@@ -436,7 +436,7 @@ function updateHud(dt) {
   else if (r.state === 'push') {
     if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd> genau, wenn der Ring den Kreis trifft (grün = perfekt)';
     else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen – knapp vor der roten Startlinie ist ideal'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Lila = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · Lila = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {

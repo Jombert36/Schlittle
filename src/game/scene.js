@@ -93,6 +93,7 @@ export function createScene(canvas, T) {
     scene.add(m);
   }
   let liveLine = null;
+  const SHOW_IDEAL = false; // Ideallinie aus (Jomb 2026-12-17: der Rekord-Geist zeigt allen die Linie)
   // Ideallinie: Fläche, die nach außen ausfadet; Farbe zeigt live, wie gut man liegt
   const lineMat = new THREE.MeshBasicMaterial({ color: C.green, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false });
   const arrowMat = new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
@@ -133,8 +134,8 @@ export function createScene(canvas, T) {
       lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 4));
       lg.setIndex(li);
       const lm = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-      lm.frustumCulled = false; scene.add(lm);
-      liveLine = { geo: lg, HW, NCL, lo: 0, hi: rows - 1, prof: Array.from({ length: NCL + 1 }, (_, j) => { const x = -1 + 2 * j / NCL; return 0.42 * Math.exp(-x * x * 4.5) * (1 - x * x); }) };
+      lm.frustumCulled = false; if (SHOW_IDEAL) scene.add(lm);
+      if (SHOW_IDEAL) liveLine = { geo: lg, HW, NCL, lo: 0, hi: rows - 1, prof: Array.from({ length: NCL + 1 }, (_, j) => { const x = -1 + 2 * j / NCL; return 0.42 * Math.exp(-x * x * 4.5) * (1 - x * x); }) };
     }
     // dezente Pfeile in der Mitte
     const cp = [], ci = [];
