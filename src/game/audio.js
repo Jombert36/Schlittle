@@ -1,6 +1,6 @@
 // Komplett synthetischer Sound per WebAudio: Kufen auf Eis, Bande, Publikum, Kuhglocken, Tröten
 export function createAudio() {
-  let ctx = null, master, noiseBuf, rumbleGain, rumbleF, hissGain, crowdGain, scrapeGain, muted = false;
+  let ctx = null, master, noiseBuf, rumbleGain, rumbleF, hissGain, hissF, crowdGain, scrapeGain, muted = false;
 
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -17,7 +17,7 @@ export function createAudio() {
       return [f, g];
     };
     [rumbleF, rumbleGain] = loop('lowpass', 200, 1);
-    let hf; [hf, hissGain] = loop('bandpass', 5200, 1.5);
+    [hissF, hissGain] = loop('bandpass', 5200, 1.5);
     let cf; [cf, crowdGain] = loop('bandpass', 900, 0.6);
     let sf; [sf, scrapeGain] = loop('bandpass', 2600, 3);
   }
@@ -45,13 +45,15 @@ export function createAudio() {
     init,
     toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.7; return muted; },
     get muted() { return muted; },
-    update(v, riding, crowd, dt, scrape = 0) {
+    // aero 0..1 (gleitend): Fahrtwind wird tiefer und voller, Tempo-Klang folgt nur der echten Geschwindigkeit
+    update(v, riding, crowd, dt, scrape = 0, aero = 0) {
       if (!ctx) return;
       const t = ctx.currentTime, x = Math.min(1, v / 36);
       scrapeGain.gain.setTargetAtTime(riding ? scrape * 0.35 : 0, t, 0.05);
-      rumbleGain.gain.setTargetAtTime(riding ? 0.08 + x * 0.5 : 0, t, 0.08);
-      rumbleF.frequency.setTargetAtTime(90 + x * 420, t, 0.1);
-      hissGain.gain.setTargetAtTime(riding ? x * x * 0.12 : 0, t, 0.08);
+      rumbleGain.gain.setTargetAtTime(riding ? 0.08 + x * 0.5 : 0, t, 0.2);
+      rumbleF.frequency.setTargetAtTime(90 + x * 420, t, 0.25);
+      hissGain.gain.setTargetAtTime(riding ? x * x * 0.12 * (1 + 0.7 * aero) : 0, t, 0.25);
+      hissF.frequency.setTargetAtTime(5200 - 2200 * aero, t, 0.25);
       crowdGain.gain.setTargetAtTime(crowd * (0.18 + 0.08 * Math.sin(t * 1.7)), t, 0.3);
       if (crowd > 0.3 && Math.random() < dt * 2.2 * crowd) this.cowbell();
       if (crowd > 0.5 && Math.random() < dt * 0.4) this.troete();

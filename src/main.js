@@ -459,10 +459,10 @@ function frame(now) {
     updateHud(dt);
     if (endTimer > 0 && (endTimer -= dt) <= 0) $('result').hidden = false;
     const crowd = Math.max(0, 1 - Math.min(Math.abs(r.s - 20), Math.abs(r.s - T.finishS + 30)) / 70);
-    audio.update(r.v * (r.aero ? 1.35 : 1), r.state !== 'ready' && r.state !== 'push' && r.v > 0.5, crowd, dt, r.state === 'ride' ? Math.min(1, Math.max(0, (r.scrub - 1.5) / 6)) : 0);
+    audio.update(r.v, r.state !== 'ready' && r.state !== 'push' && r.v > 0.5, crowd, dt, r.state === 'ride' ? Math.min(1, Math.max(0, (r.scrub - 1.5) / 6)) : 0, r.aeroK || 0);
     $('aeroChip').classList.toggle('on', r.aero);
     document.querySelector('.tr').classList.toggle('aero', !!r.aero);
-    $('streaks').classList.toggle('on', !!r.aero && r.v > 15);
+    $('streaks').style.opacity = r.v > 15 ? (r.aeroK || 0).toFixed(2) : 0;
     if (r.state === 'push' && r.age >= beatNext) { beatNext = r.lastStep + idealInterval(r.v); if (r.age - r.lastStep > 0.05) { audio.tick(); beatNext = 1e9; } }
     if (r.state === 'push' && beatNext === 1e9 && r.lastStep > beatLast) { beatLast = r.lastStep; beatNext = r.lastStep + idealInterval(r.v); }
   } else audio.update(0, false, 0, dt);

@@ -14,7 +14,7 @@ export const P = {
   AERO_KD: 0.5, // Luftwiderstand in Aero-Haltung
   AERO_STEER: 0.6, // Lenkkraft in Aero-Haltung
   TIP_IMP: 2.2,    // ab diesem Bandeneinschlag (rad/s) kippt man um
-  AERO_LAG: 0.45, // Zeitkonstante Kopf runter/hoch (s)
+  AERO_LAG: 0.8,  // Zeitkonstante Kopf runter/hoch (s)
   AERO_EQ: 1.3,    // in Aero-Haltung drückt's dich in der Kurve so viel höher
   EXIT: 0.9,    // Nachschwingen am Kurvenausgang
   PHI_PER_G: 0.36,  // rad Wandhöhe pro g Querbeschleunigung

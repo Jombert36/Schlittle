@@ -602,7 +602,7 @@ export function createScene(canvas, T) {
     const back = pushing ? 6.5 : 4.0;
     const Sb = sample(T, r.s - back);
     const camPhi = r.phi * 0.22;
-    aeroCam += ((r.aero ? 1 : 0) - aeroCam) * Math.min(1, dt * 5);
+    aeroCam = r.aeroK || 0; // gleitet mit der Körperhaltung
     const cs = r.s - back, deficit = Math.max(0, -cs); // am Start steht die Kamera hinten im Starthaus
     pointAt(T, Math.max(0, cs), camPhi, pushing ? 2.4 : 1.3 - aeroCam * 0.3, tmp);
     if (deficit) { const S0 = sample(T, 0); tmp.x -= S0.fx * deficit; tmp.y -= S0.fy * deficit; tmp.z -= S0.fz * deficit; }
@@ -648,7 +648,7 @@ export function createScene(canvas, T) {
     spV = r.v;
     const dev = r.phi - r.phiEq;
     updateSpray(dt, r.state === 'ride' ? Math.min(1, Math.max(0, (r.scrub - 1.5) / 6)) : 0, dev > 0 ? -1 : 1);
-    helmet.position.set(0, r.aero ? 0.21 : 0.29, r.aero ? -0.64 : -0.6);
+    helmet.position.set(0, 0.29 - 0.08 * aeroCam, -0.6 - 0.04 * aeroCam);
   }
   function followShadow(x, y, z) {
     sun.target.position.set(x, y, z);
