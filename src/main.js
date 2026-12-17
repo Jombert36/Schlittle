@@ -208,6 +208,7 @@ const coarseOnly = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-
 $('touchHint').hidden = !coarseOnly;
 
 // ---------- Spielzustand ----------
+let showGhosts = localStorage.getItem('schlittle.ghosts') !== '0';
 let mode = 'menu', r = null, ev = [], keys = {}, inp = { u: 0, step: false, jump: false }, endTimer = 0, promptT = 0, rideT = 0;
 let beatNext = 0, beatLast = -1, recGhostRec = null;
 let bannerT = 0, splitT = 0, rqT = 0, liveIdx = 0, refRun = null, curRec = [];
@@ -220,6 +221,7 @@ function startRun() {
   closePanel();
   audio.init();
   $('hudName').textContent = S.name;
+  $('ghostChip').classList.toggle('off', !showGhosts); $('ghostInfo').style.opacity = showGhosts ? 1 : 0.35;
   recGhostRec = currentRecord().rec || recordGhost.rec;
   r = createRider(); ev = []; inp = { u: 0, step: false, jump: false };
   view.reset(); mode = 'run'; endTimer = 0; rideT = 0;
@@ -310,8 +312,11 @@ function handleEvents() {
     switch (e.type) {
       case 'step':
         audio.step(e.q);
-        $('rq').textContent = e.q > 0.85 ? 'Perfekt' : e.q > 0.55 ? 'Gut' : r.steps === 1 ? '' : e.early ? 'Zu früh' : 'Zu spät';
-        rqT = 0.6;
+        { // Rückmeldung mit Abweichung in Sekunden, damit man versteht warum
+          const off = e.dt != null ? ` <small>${fmt(Math.abs(e.dt))} s ${e.early ? 'zu früh' : 'zu spät'}</small>` : '';
+          $('rq').innerHTML = r.steps === 1 ? '' : e.q > 0.85 ? 'Perfekt' : (e.q > 0.55 ? 'Gut' : e.early ? 'Zu früh' : 'Zu spät') + off;
+        }
+        rqT = 0.9;
         { const t = $('target'); t.classList.remove('hit', 'miss'); void t.offsetWidth; t.classList.add(e.q > 0.55 ? 'hit' : 'miss'); }
         break;
       case 'jump':
@@ -370,21 +375,29 @@ function updateHud(dt) {
   let txt = '', hot = false;
   if (r.state === 'ready') txt = '<kbd>Leertaste</kbd> im Takt drücken – anschieben!';
   else if (r.state === 'push') {
-    if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd>, wenn der Ring den Kreis trifft';
+    if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd> genau, wenn der Ring den Kreis trifft (grün = perfekt)';
     else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen – knapp vor der roten Startlinie ist ideal'; }
   } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Gold = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {
     const p = (r.age - r.lastStep) / idealInterval(r.v);
-    const ring = $('ring'), now = Math.abs(p - 1) < 0.3;
-    ring.style.transform = `scale(${1 + Math.max(0, 1 - p) * 1.8})`;
-    ring.style.opacity = p > 1.6 ? 0.3 : 1;
+    // grün genau im Perfekt-Fenster; der Ring läuft weich durch den Kreis und verblasst danach
+    const ring = $('ring'), now = Math.abs(p - 1) < 0.105;
+    const e2 = Math.min(1, p), sc = p <= 1 ? 1 + (1 - e2) * (1 - e2) * 1.2 + (1 - e2) * 0.6 : Math.max(0.45, 1 - (p - 1) * 0.9);
+    ring.style.transform = `scale(${sc.toFixed(3)})`;
+    ring.style.opacity = p <= 1 ? Math.min(1, 0.35 + p) : Math.max(0.15, 1 - (p - 1) * 1.6);
     ring.classList.toggle('now', now);
     $('target').classList.toggle('now', now);
   }
 }
 
+function toggleGhosts() {
+  showGhosts = !showGhosts; localStorage.setItem('schlittle.ghosts', showGhosts ? '1' : '0');
+  $('ghostChip').classList.toggle('off', !showGhosts); $('ghostInfo').style.opacity = showGhosts ? 1 : 0.35;
+  if (!showGhosts) view.hideGhosts();
+  toast(showGhosts ? 'Geister an' : 'Geister aus', 1.2);
+}
 // ---------- Eingabe ----------
 addEventListener('keydown', e => {
   const k = e.key;
@@ -397,6 +410,7 @@ addEventListener('keydown', e => {
   }
   audio.init();
   if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault();
+  if (k === 'g' || k === 'G') { toggleGhosts(); return; }
   if (k === 'm' || k === 'M') { audio.toggle(); $('muteChip').classList.toggle('off', audio.muted); if (mode === 'menu') renderMenu(); return; }
   if (mode === 'menu') {
     if ((k === ' ' || k === 'Enter') && !e.repeat) startRun();
@@ -451,9 +465,9 @@ function frame(now) {
     }
     if (r.state === 'ride') rideT += dt;
     if (r.state !== 'ready') {
-      view.setGhost('rec', 0xd4a63a, frameAt(recGhostRec, r.runT));
+      view.setGhost('rec', 0xd4a63a, showGhosts ? frameAt(recGhostRec, r.runT) : null);
       if (r.aero) r.aeroTotal = (r.aeroTotal || 0) + dt;
-      view.setGhost('own', 0x9fd0ff, refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
+      view.setGhost('own', 0x9fd0ff, showGhosts && refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
     }
     handleEvents();
     updateHud(dt);

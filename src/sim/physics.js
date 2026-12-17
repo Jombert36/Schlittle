@@ -28,7 +28,7 @@ export const JUMP_MIN = 18, JUMP_IDEAL = 30, JUMP_MAX = 40;
 // 10 % mehr Tempo = 21 % mehr Querkraft = spürbar höher in der Kurve.
 export function eqPhi(cen, gcos) { return Math.max(-2.2, Math.min(2.2, P.PHI_PER_G * cen / gcos)); }
 
-export function idealInterval(v) { return Math.max(0.24, 0.55 - v * 0.03); }
+export function idealInterval(v) { return Math.max(0.26, 0.8 - v * 0.045); } // am Anfang gemütlich, dann immer schneller
 
 export function createRider() {
   return {
@@ -73,7 +73,7 @@ export function step(r, T, inp, dt, ev) {
       const q = Math.max(0, 1 - Math.abs(d - id) / (id * 0.7));
       r.v += (0.25 + 0.8 * q) * Math.max(0, 1 - r.v / 12.5);
       r.lastStep = r.age; r.steps++; r.stepQ = q;
-      ev.push({ type: 'step', q, early: d < id });
+      ev.push({ type: 'step', q, early: d < id, dt: d - id });
     }
     r.v = Math.max(0.6, r.v + (G * sinG * 0.4 - 0.5) * dt);
     r.s += r.v * dt;

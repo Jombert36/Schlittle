@@ -174,8 +174,10 @@ export function createScene(canvas, T) {
       const zp = [], zi = [];
       const n = Math.max(1, Math.round(s1 - s0));
       // Querschnitt der ganzen Bahnbreite
-      for (let k = 0; k <= n; k++) for (const ph of [-0.95, 0.95]) { pointAt(T, s0 + (s1 - s0) * k / n, ph, 0.012, tmp); zp.push(tmp.x, tmp.y, tmp.z); }
-      for (let k = 0; k < n; k++) { const a2 = k * 2; zi.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
+      // viele Punkte quer, damit die Linie der Rundung des Kanals folgt und nicht in der Luft hängt
+      const NQ = 16;
+      for (let k = 0; k <= n; k++) for (let q2 = 0; q2 <= NQ; q2++) { pointAt(T, s0 + (s1 - s0) * k / n, -0.95 + 1.9 * q2 / NQ, 0.015, tmp); zp.push(tmp.x, tmp.y, tmp.z); }
+      for (let k = 0; k < n; k++) for (let q2 = 0; q2 < NQ; q2++) { const a2 = k * (NQ + 1) + q2, b2 = a2 + NQ + 1; zi.push(a2, a2 + 1, b2, a2 + 1, b2 + 1, b2); }
       scene.add(new THREE.Mesh(geo(zp, zi), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false })));
     };
     zone(39.75, 40.25, C.red, 0.95); // Startlinie

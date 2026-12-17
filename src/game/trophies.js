@@ -14,7 +14,7 @@ export const TROPHIES = [
   // Meilensteine
   { id: 'first', name: 'Erste Fahrt', desc: 'Einen Lauf ins Ziel bringen', icon: '🐣' },
   { id: 'clean', name: 'Saubere Sache', desc: 'Ein Lauf ohne Bande und ohne Kippen', icon: '✨' },
-  { id: 'rocket', name: 'Startrakete', desc: 'Startzeit unter 4,78 s', icon: '🚀' },
+  { id: 'rocket', name: 'Startrakete', desc: 'Startzeit unter 5,20 s (perfekt angeschoben)', icon: '🚀' },
   { id: 'aero', name: 'Kopf runter', desc: '20 Sekunden Aero in einem Lauf', icon: '🥶' },
   { id: 'saint', name: 'Eisheiliger', desc: '100 Läufe', icon: '😇' },
   { id: 'lauf1000', name: 'Eisfresser', desc: '1000 Läufe', icon: '🦖' },
@@ -54,7 +54,7 @@ export async function afterRun({ time, crashed, splits, bande, tips, aeroT, reco
     const t2 = Math.round(time * 100) / 100;
     ids.push('first');
     if (bande === 0 && tips === 0) ids.push('clean');
-    if (splits?.[0] != null && splits[0] < 4.78) ids.push('rocket');
+    if (splits?.[0] != null && splits[0] < 5.2) ids.push('rocket');
     if (aeroT >= 20) ids.push('aero');
     if (bande >= 10) ids.push('banden');
     if (Math.abs(t2 - 55.55) < 0.001) ids.push('schnaps');
