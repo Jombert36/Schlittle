@@ -181,7 +181,6 @@ function updateLive() {
   }
 }
 function updateHud(dt) {
-  updateGauge();
   updateLive();
   $('hudTime').textContent = fmt(r.result ?? r.t);
   $('hudSpeed').textContent = fmt(r.v * 3.6, 1);
@@ -195,7 +194,7 @@ function updateHud(dt) {
   else if (r.state === 'push') {
     if (r.s < JUMP_MIN) txt = 'Im Takt bleiben: drücken, wenn der Ring trifft';
     else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen ab Gelb – je später, desto besser'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · bleib im grünen Pfeilband' : '<kbd>↑</kbd> halten = Aero-Haltung: schneller, aber weniger Lenkung';
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grün = Ideallinie, rot = daneben' : '<kbd>↑</kbd> halten = Aero-Haltung: schneller, aber weniger Lenkung';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {

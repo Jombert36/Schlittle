@@ -91,40 +91,46 @@ export function createScene(canvas, T) {
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
   }
-  // Ideallinie: breites Band mit Pfeilen
+  // Ideallinie: Fläche, die nach außen ausfadet; Farbe zeigt live, wie gut man liegt
+  const lineMat = new THREE.MeshBasicMaterial({ color: C.green, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const arrowMat = new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
   {
-    const W = 0.13; // halbe Bandbreite (rad), entspricht der grünen Zone der Anzeige
+    const W = 0.34, NC = 12;
     const ip = s2 => T.idealPhi[Math.min(T.n - 1, Math.max(0, Math.round(s2 / DS)))];
-    const pos = [], idx = [];
+    const pos = [], col = [], idx = [];
     for (let r = 0; r < rows; r++) {
       const i = r * STEP, s2 = i * DS, p = T.idealPhi[i];
-      for (const d of [-W, W]) { pointAt(T, s2, p + d, 0.01, tmp); pos.push(tmp.x, tmp.y, tmp.z); }
-    }
-    for (let r = 0; r < rows - 1; r++) { const a2 = r * 2; idx.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
-    scene.add(new THREE.Mesh(geo(pos, idx), new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })));
-    // Ränder
-    const ep = [], ei = [];
-    for (const d of [-W, W]) {
-      const base = ep.length / 3;
-      for (let r = 0; r < rows; r++) {
-        const i = r * STEP, s2 = i * DS, p = T.idealPhi[i];
-        for (const e of [-0.012, 0.012]) { pointAt(T, s2, p + d + e, 0.014, tmp); ep.push(tmp.x, tmp.y, tmp.z); }
+      for (let j = 0; j <= NC; j++) {
+        const d = -W + 2 * W * j / NC, x = d / W;
+        pointAt(T, s2, p + d, 0.01, tmp); pos.push(tmp.x, tmp.y, tmp.z);
+        col.push(1, 1, 1, 0.62 * Math.exp(-x * x * 3.2) * (1 - x * x));
       }
-      for (let r = 0; r < rows - 1; r++) { const a2 = base + r * 2; ei.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
     }
-    scene.add(new THREE.Mesh(geo(ep, ei), new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.7, side: THREE.DoubleSide })));
-    // Pfeile (Chevrons) alle 6 m
+    for (let r = 0; r < rows - 1; r++) for (let j = 0; j < NC; j++) {
+      const a2 = r * (NC + 1) + j, b2 = a2 + NC + 1;
+      idx.push(a2, a2 + 1, b2, a2 + 1, b2 + 1, b2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    g.setIndex(idx);
+    scene.add(new THREE.Mesh(g, lineMat));
+    // dezente Pfeile in der Mitte
     const cp = [], ci = [];
-    const P3 = (s2, off, lift) => { pointAt(T, s2, ip(s2) + off, lift, tmp); return [tmp.x, tmp.y, tmp.z]; };
-    for (let s0 = 45; s0 < T.finishS - 4; s0 += 6) {
-      for (const sd of [-1, 1]) {
-        const v = [P3(s0, sd * W * 0.8, 0.016), P3(s0 + 1.6, 0, 0.016), P3(s0 + 0.5, sd * W * 0.8, 0.016), P3(s0 + 2.1, 0, 0.016)];
-        const base = cp.length / 3;
-        for (const q of v) cp.push(...q);
-        ci.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-      }
+    const P3 = (s2, off) => { pointAt(T, s2, ip(s2) + off, 0.016, tmp); return [tmp.x, tmp.y, tmp.z]; };
+    for (let s0 = 45; s0 < T.finishS - 4; s0 += 6) for (const sd of [-1, 1]) {
+      const v = [P3(s0, sd * 0.09), P3(s0 + 1.3, 0), P3(s0 + 0.4, sd * 0.09), P3(s0 + 1.7, 0)];
+      const base = cp.length / 3;
+      for (const q of v) cp.push(...q);
+      ci.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
-    scene.add(new THREE.Mesh(geo(cp, ci), new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.85, side: THREE.DoubleSide })));
+    scene.add(new THREE.Mesh(geo(cp, ci), arrowMat));
+  }
+  const cGood = new THREE.Color(C.green), cMid = new THREE.Color(0xf1c40f), cBad = new THREE.Color(C.red), cLine = new THREE.Color();
+  function setLineColor(dev) {
+    const t = Math.min(1, Math.max(0, Math.abs(dev) - 0.06) / 0.45);
+    if (t < 0.5) cLine.copy(cGood).lerp(cMid, t * 2); else cLine.copy(cMid).lerp(cBad, (t - 0.5) * 2);
+    lineMat.color.lerp(cLine, 0.25); arrowMat.color.copy(lineMat.color);
   }
 
   // ---------- Gelände ----------
@@ -470,6 +476,7 @@ export function createScene(canvas, T) {
     }
     rider.visible = true;
     const S = sample(T, r.s);
+    setLineColor(r.state === 'ride' ? r.phi - S.idealPhi : 0);
     const c = Math.cos(r.phi), si = Math.sin(r.phi);
     pointAt(T, r.s, r.phi, 0, tmp);
     // Basis: X seitlich auf der Oberfläche, Y Normale (zur Kanalmitte), Z nach hinten
