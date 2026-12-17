@@ -145,13 +145,12 @@ export function createScene(canvas, T) {
     const zone = (s0, s1, color, op) => {
       const zp = [], zi = [];
       const n = Math.max(1, Math.round(s1 - s0));
-      for (let k = 0; k <= n; k++) for (const ph of [-0.7, 0.7]) { pointAt(T, s0 + (s1 - s0) * k / n, ph, 0.012, tmp); zp.push(tmp.x, tmp.y, tmp.z); }
+      // Querschnitt der ganzen Bahnbreite
+      for (let k = 0; k <= n; k++) for (const ph of [-0.95, 0.95]) { pointAt(T, s0 + (s1 - s0) * k / n, ph, 0.012, tmp); zp.push(tmp.x, tmp.y, tmp.z); }
       for (let k = 0; k < n; k++) { const a2 = k * 2; zi.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
       scene.add(new THREE.Mesh(geo(zp, zi), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false })));
     };
-    zone(18, 30, C.gold, 0.18);
-    zone(30, 40, C.gold, 0.55);
-    zone(40, 40.4, C.red, 0.9);
+    zone(39.75, 40.25, C.red, 0.95); // Startlinie
   }
 
   // ---------- Gelände ----------

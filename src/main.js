@@ -216,7 +216,7 @@ function crashRun(why) {
   $('resHead').textContent = 'Unfall · nicht gewertet';
   $('resHead').className = 'rh red';
   $('resTime').textContent = 'DNF';
-  $('resSub').textContent = why === 'abflug' ? `Mit ${fmt(r.v * 3.6, 0)} km/h viel zu schnell für die Kurve, raus über die Bande. Die Sanitäter sind unterwegs.` : why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurve hinaus. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
+  $('resSub').textContent = why === 'abflug' ? `Mit ${fmt(r.v * 3.6, 0)} km/h viel zu schnell für die Kurve, raus über die Bande. Die Sanitäter sind unterwegs.` : why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurvenkante gekracht. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
   $('resSplits').innerHTML = r.splits.map((t, i) => `<span>${T.splits[i].name}</span><b>${fmt(t)}</b><span></span>`).join('');
   endTimer = 3.2;
 }
@@ -227,7 +227,9 @@ function handleEvents() {
       case 'step':
         audio.step(e.q);
         $('rq').textContent = e.q > 0.85 ? 'Perfekt' : e.q > 0.55 ? 'Gut' : r.steps === 1 ? '' : e.early ? 'Zu früh' : 'Zu spät';
-        rqT = 0.6; break;
+        rqT = 0.6;
+        { const t = $('target'); t.classList.remove('hit', 'miss'); void t.offsetWidth; t.classList.add(e.q > 0.55 ? 'hit' : 'miss'); }
+        break;
       case 'jump':
         audio.jump(e.q);
         banner(e.late ? 'Zu spät!' : e.q > 0.85 ? 'Perfekt drauf' : e.q > 0.5 ? 'Gut drauf' : 'Zu früh drauf', e.q > 0.85 ? 'green' : e.late ? '' : 'gold', 1.2);
@@ -284,16 +286,18 @@ function updateHud(dt) {
   let txt = '', hot = false;
   if (r.state === 'ready') txt = '<kbd>Leertaste</kbd> im Takt drücken – anschieben!';
   else if (r.state === 'push') {
-    if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd>, wenn der Strich im goldenen Feld ist';
-    else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen! (goldene Zone)' : '<kbd>↓</kbd> Aufspringen in der goldenen Zone'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Gold = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber zu schnell in der Steilkurve fliegst du raus';
+    if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd>, wenn der Ring den Kreis trifft';
+    else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen – knapp vor der roten Startlinie ist ideal'; }
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Gold = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {
     const p = (r.age - r.lastStep) / idealInterval(r.v);
-    const m = $('ring');
-    m.style.left = Math.min(100, p * 50) + '%';
-    m.classList.toggle('now', Math.abs(p - 1) < 0.3);
+    const ring = $('ring'), now = Math.abs(p - 1) < 0.3;
+    ring.style.transform = `scale(${1 + Math.max(0, 1 - p) * 1.8})`;
+    ring.style.opacity = p > 1.6 ? 0.3 : 1;
+    ring.classList.toggle('now', now);
+    $('target').classList.toggle('now', now);
   }
 }
 

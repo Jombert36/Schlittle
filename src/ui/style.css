@@ -131,9 +131,22 @@ button { font: inherit; cursor: pointer; }
 #menu > * { flex-shrink: 0; }
 .rbtns { flex-wrap: wrap; padding: 0 16px; } .rbtns button { white-space: nowrap; } .go.sm { padding: 6px 34px; }
 
-#rhythm { bottom: 120px; }
 #rhythm .bar { position: absolute; left: -190px; top: -14px; width: 380px; height: 28px; background: rgba(29,36,64,.85); border-radius: 14px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
 #rhythm .zone { position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; background: rgba(212,166,58,.75); }
 #rhythm .mark { position: absolute; top: 2px; bottom: 2px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; left: 0; }
 #rhythm .mark.now { background: var(--green); box-shadow: 0 0 10px var(--green); }
 #rhythm .rq { top: -62px; }
+
+#rhythm { bottom: 190px; }
+#rhythm .target, #rhythm .ring { left: -55px; top: -55px; width: 110px; height: 110px; }
+#rhythm .target { border-width: 7px; animation: pulse .5s ease-in-out infinite alternate; }
+#rhythm .target.now { border-color: var(--green); box-shadow: 0 0 24px var(--green), inset 0 0 18px rgba(46,204,113,.5); }
+#rhythm .ring { border-width: 7px; box-shadow: 0 0 16px rgba(212,166,58,.6); }
+#rhythm .ring.now { box-shadow: 0 0 22px var(--green); }
+#rhythm .target.hit { animation: hit .35s ease-out; }
+#rhythm .target.miss { animation: miss .3s ease-out; }
+#rhythm .rq { top: -108px; font-size: 38px; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+@keyframes hit { 0% { transform: scale(1.35); box-shadow: 0 0 40px var(--green); border-color: var(--green); } 100% { transform: scale(1); } }
+@keyframes miss { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-8px); border-color: var(--red); } 70% { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { #rhythm .target { animation: none; } }
