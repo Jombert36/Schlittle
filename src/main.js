@@ -6,6 +6,7 @@ import { buildTrack, TRACK_INFO, sample } from './sim/track.js';
 import { createRider, step, computeIdeal, botInput, idealInterval, JUMP_MIN, JUMP_IDEAL, LINE_TOL } from './sim/physics.js';
 import { createScene } from './game/scene.js';
 import { createAudio } from './game/audio.js';
+import * as L from './game/local.js';
 
 const T = buildTrack();
 computeIdeal(T);
@@ -66,8 +67,45 @@ function weekLabel() {
   const dm = x => `${x.getUTCDate()}.${x.getUTCMonth() + 1}.`;
   return `KW ${kw} · ${dm(mon)}–${dm(sun)}`;
 }
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TRACK_ID = 'gletscherle';
+const currentRecord = () => L.getRecord(TRACK_ID, { t: recordGhost.t, name: 'Autopilotle', rec: recordGhost.rec });
+function toast(html, dur = 2.6) { const t = $('toast'); t.innerHTML = html; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, dur * 1000); }
+function trophy(id) {
+  if (!L.unlock(id)) return;
+  const tr = L.TROPHIES.find(x => x.id === id);
+  setTimeout(() => toast(`Trophäe freigeschaltet:<b>${esc(tr.name)}</b>`, 3.2), 400 + (trophy.q = (trophy.q || 0) + 1) * 0);
+}
+function renderTrophies() {
+  const got = L.getTrophies();
+  $('trophyCount').textContent = `${Object.keys(got).length}/${L.TROPHIES.length}`;
+  $('trophyGrid').innerHTML = L.TROPHIES.map(t => {
+    const g = got[t.id], hide = t.hidden && !g;
+    return `<div class="tro${g ? ' got' : ''}"><b>${hide ? '???' : esc(t.name)}</b><span>${hide ? 'Versteckte Trophäe' : esc(t.desc)}</span></div>`;
+  }).join('');
+}
+function openModal(id) { $(id).hidden = false; if (id === 'nameModal') { $('nameInput').value = L.getName(); setTimeout(() => $('nameInput').focus(), 30); } if (id === 'trophyModal') renderTrophies(); }
+const modalOpen = () => !$('nameModal').hidden || !$('trophyModal').hidden;
+function saveName() {
+  const n = $('nameInput').value.trim();
+  if (!n) { $('nameInput').focus(); return; }
+  L.setName(n); $('nameModal').hidden = true; $('hudName').textContent = n; renderMenu();
+}
+function shareText() {
+  const wk = L.weekInfo(), rows = L.leaderboard(wk.id, L.getName(), runs, { name: 'Autopilotle', t: recordGhost.t }), me = rows.find(r => r.me);
+  const spr = ['Bist du schneller als ich?', 'Kopf voraus und durch!', 'Trau dich in den Eiskanal.', 'Mach mir das nach.'];
+  const line = me ? `🏆 ${fmt(me.t)} s · Rang ${me.rank} von ${rows.length} (${wk.label.split(' ·')[0]})` : '';
+  return `Schlittle 🏔 ${spr[(Math.random() * spr.length) | 0]}\n${line}\nhttps://schlittle.web.app`;
+}
+async function share() {
+  const text = shareText();
+  if (coarseOnly && navigator.share) { try { await navigator.share({ text }); return; } catch { /* weiter mit Kopieren */ } }
+  try { await navigator.clipboard.writeText(text); toast('Kopiert – jetzt einfügen und verschicken'); }
+  catch { toast('Kopieren ging nicht. Text: ' + esc(text).replace(/\n/g, ' ')); }
+}
 function renderMenu() {
-  $('weekLabel').textContent = weekLabel();
+  const wk = L.weekInfo();
+  $('weekLabel').textContent = wk.label;
   $('trackName').textContent = TRACK_INFO.name;
   let curves = 0, inC = false;
   for (let i = 0; i < T.n; i++) { const c = Math.sign(Math.abs(T.kappa[i]) > 0.004 ? T.kappa[i] : 0); if (c && c !== inC) curves++; inC = c; }
@@ -75,10 +113,17 @@ function renderMenu() {
   $('trackInfo').textContent = `${TRACK_INFO.place} · ${Math.round(T.finishS).toLocaleString('de-AT')} m · ${curves} Kurven · ${Math.round(drop)} m Gefälle`;
   let vmax = 0; for (let i = 0; i < T.n; i++) vmax = Math.max(vmax, T.idealV[i]);
   $('pills').innerHTML = `<span>Läufe <b>${runs.length}</b></span><span>Ideal-Topspeed <b>${fmt(vmax * 3.6, 0)} km/h</b></span>`;
-  const top = [...runs].sort((a, b) => a.t - b.t).slice(0, 8), b = top[0];
-  $('runs').innerHTML = top.length ? top.map((r, i) => `<div class="run"><span class="p">${i + 1}</span><span>${new Date(r.at).toLocaleString('de-AT', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}<span class="d">${r.bande} × Bande${r.tips ? ` · ${r.tips} × gekippt` : ''}</span></span><span>${fmt(r.t)}</span><span>${i ? fmtDiff(r.t - b.t) : ''}</span></div>`).join('')
-    : '<div class="run empty">Noch keine Läufe. Rangliste mit allen kommt nach dem Prototyp.</div>';
-  $('recTime').textContent = b ? fmt(b.t) + ' s' : '–';
+  const name = L.getName();
+  const rows = L.leaderboard(wk.id, name, runs, { name: 'Autopilotle', t: recordGhost.t });
+  $('boardInfo').textContent = `${rows.length} Fahrer`;
+  $('runs').innerHTML = rows.map(r => `<div class="run${r.me ? ' me' : ''}"><span class="p">${r.rank}</span><span><span class="nm2">${esc(r.name)}</span>${r.bot ? '<span class="bt">Demo</span>' : ''}</span><span>${fmt(r.t)}</span><span>${r.points}</span></div>`).join('');
+  const rec = currentRecord();
+  $('recTime').textContent = fmt(rec.t) + ' s';
+  $('recName').textContent = rec.name;
+  const me = rows.find(r => r.me);
+  $('myBestText').textContent = me ? `Dein Bestes: ${fmt(me.t)} s · Rang ${me.rank} · ${me.points} Punkte` : 'Noch keine Zeit diese Woche';
+  $('shareBtn').hidden = !me;
+  $('footName').textContent = name || '–';
   $('soundBtn').innerHTML = `Ton ${audio.muted ? 'an' : 'aus'} <kbd>M</kbd>`;
 }
 const coarseOnly = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
@@ -86,13 +131,17 @@ $('touchHint').hidden = !coarseOnly;
 
 // ---------- Spielzustand ----------
 let mode = 'menu', r = null, ev = [], keys = {}, inp = { u: 0, step: false, jump: false }, endTimer = 0, promptT = 0, rideT = 0;
-let beatNext = 0, beatLast = -1;
+let beatNext = 0, beatLast = -1, recGhostRec = null;
 let bannerT = 0, splitT = 0, rqT = 0, liveIdx = 0, refRun = null, curRec = [];
 const arcPt = a => `${(90 * Math.sin(a)).toFixed(1)} ${(90 * Math.cos(a)).toFixed(1)}`;
 const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${arcPt(a1)}`;
 
 function startRun() {
+  if (!L.getName()) { openModal('nameModal'); return; }
   audio.init();
+  if (L.countStart() >= 100) trophy('saint');
+  $('hudName').textContent = L.getName();
+  recGhostRec = currentRecord().rec || recordGhost.rec;
   r = createRider(); ev = []; inp = { u: 0, step: false, jump: false };
   view.reset(); mode = 'run'; endTimer = 0; rideT = 0;
   $('menu').hidden = true; $('result').hidden = true; $('hud').hidden = false;
@@ -127,7 +176,8 @@ function showSplit(idx, t) {
 
 function finishRun() {
   const b = best();
-  const run = { t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), rec: curRec, bande: r.bande, tips: r.tips, at: Date.now() };
+  const recBefore = currentRecord();
+  const run = { week: L.weekInfo().id, t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), rec: curRec, bande: r.bande, tips: r.tips, at: Date.now() };
   const isBest = !b || run.t < b.t;
   runs.push(run); runs = runs.slice(-200);
   for (const x of runs) if (x !== best() && x.rec) delete x.rec; // nur die Bestzeit behält ihr Replay
@@ -149,8 +199,18 @@ function finishRun() {
   if (run.tips) rows.push(`<span>Gekippt</span><b>${run.tips}</b><span class="r">teuer</span>`);
   $('resSplits').innerHTML = rows.join('');
   endTimer = 1.8;
+  // Bahnrekord + Trophäen
+  if (L.submitRecord(TRACK_ID, { t: run.t, name: L.getName() || 'Du', rec: curRec }) && run.t < recBefore.t) { trophy('record'); banner('Bahnrekord!', 'green', 3); }
+  trophy('first');
+  if (run.bande === 0 && run.tips === 0) trophy('clean');
+  if (run.splits[0] != null && run.splits[0] < 9.7) trophy('rocket');
+  if ((r.aeroTotal || 0) >= 20) trophy('aero');
+  if (fmt(run.t) === '55,55') trophy('schnaps');
+  if (Math.abs(run.t - recBefore.t - 0.01) < 0.005) trophy('krimi');
+  const vh = L.viennaParts().h; if (vh >= 2 && vh < 4) trophy('night');
 }
 function crashRun(why) {
+  trophy('splat');
   banner('Unfall', '', 3);
   flash('#e0362c'); audio.crash();
   $('resHead').textContent = 'Unfall · nicht gewertet';
@@ -173,7 +233,7 @@ function handleEvents() {
         banner(e.late ? 'Zu spät!' : e.q > 0.85 ? 'Perfekt drauf' : e.q > 0.5 ? 'Gut drauf' : 'Zu früh drauf', e.q > 0.85 ? 'green' : e.late ? '' : 'gold', 1.2);
         break;
       case 'split': showSplit(e.idx, e.t); break;
-      case 'bande': audio.bande(e.imp); flash('#e0362c'); break;
+      case 'bande': audio.bande(e.imp); flash('#e0362c'); if (r.bande >= 10) trophy('banden'); break;
       case 'tip': audio.tip(); flash('#e0362c'); banner(e.aero ? 'Mit Kopf unten gekippt!' : 'Gekippt!', '', 2.2); break;
       case 'recover': break;
       case 'crash': crashRun(e.why); break;
@@ -239,18 +299,23 @@ function updateHud(dt) {
 
 // ---------- Eingabe ----------
 addEventListener('keydown', e => {
-  audio.init();
   const k = e.key;
+  if (!$('nameModal').hidden) { if (k === 'Enter') saveName(); if (k === 'Escape' && L.getName()) $('nameModal').hidden = true; return; }
+  if (!$('trophyModal').hidden) { if (k === 'Escape' || k === 'p' || k === 'P') $('trophyModal').hidden = true; return; }
+  audio.init();
   if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault();
   if (k === 'm' || k === 'M') { audio.toggle(); $('muteChip').classList.toggle('off', audio.muted); if (mode === 'menu') renderMenu(); return; }
   if (mode === 'menu') {
     if ((k === ' ' || k === 'Enter') && !e.repeat) startRun();
     if (k === 'h' || k === 'H') $('help').hidden = !$('help').hidden;
+    if (k === 'p' || k === 'P') openModal('trophyModal');
+    if (k === 't' || k === 'T') share();
     return;
   }
   if (k === 'Escape') return toMenu();
   if (k === 'r' || k === 'R') return startRun();
   if (!$('result').hidden && (k === 'Enter' || k === ' ') && !e.repeat) return startRun();
+  if (!$('result').hidden && (k === 't' || k === 'T')) return share();
   if (k === ' ' && !e.repeat) inp.step = true;
   if (k === 'ArrowDown' && !e.repeat) inp.jump = true;
   keys[k] = true;
@@ -258,6 +323,10 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.key] = false; });
 addEventListener('blur', () => { keys = {}; });
 $('goBtn').onclick = startRun;
+$('shareBtn').onclick = share; $('shareBtn2').onclick = share;
+$('trophyBtn').onclick = () => openModal('trophyModal'); $('trophyClose').onclick = () => { $('trophyModal').hidden = true; };
+$('nameOk').onclick = saveName;
+$('renameLink').onclick = e => { e.preventDefault(); openModal('nameModal'); };
 $('againBtn').onclick = startRun;
 $('menuBtn').onclick = toMenu;
 $('helpBtn').onclick = () => { $('help').hidden = !$('help').hidden; };
@@ -286,7 +355,8 @@ function frame(now) {
     }
     if (r.state === 'ride') rideT += dt;
     if (r.state !== 'ready') {
-      view.setGhost('rec', 0xd4a63a, frameAt(recordGhost.rec, r.runT));
+      view.setGhost('rec', 0xd4a63a, frameAt(recGhostRec, r.runT));
+      if (r.aero) r.aeroTotal = (r.aeroTotal || 0) + dt;
       view.setGhost('own', 0x9fd0ff, refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
     }
     handleEvents();
@@ -305,7 +375,9 @@ function frame(now) {
   view.render();
   requestAnimationFrame(frame);
 }
+if (params.get('name')) L.setName(params.get('name')); // Testhilfe
 renderMenu();
+if (!L.getName()) openModal('nameModal');
 if (params.has('auto')) startRun();
 requestAnimationFrame(frame);
 window.__game = { get r() { return r; }, T, sample };

@@ -110,3 +110,23 @@ button { font: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { #streaks { animation: none; } }
 #banner.warn { animation: blink .3s steps(2) infinite; }
 @keyframes blink { 50% { opacity: .55; } }
+
+.run.me { background: #4a4540; }
+.run .nm2 { text-transform: uppercase; }
+.run .bt { font-family: var(--text); font-size: 13px; color: #8fa0d8; margin-left: 10px; }
+.mybest { margin-top: 16px; background: #fff; color: var(--navy); border-radius: 8px; padding: 10px 12px 10px 22px; display: flex; gap: 18px; align-items: center; font-weight: 600; font-size: 19px; }
+.share { background: var(--btn); color: #fff; border: 0; border-radius: 8px; padding: 6px 16px; font-weight: 600; font-size: 19px; }
+.foot { margin-top: 16px; font-size: 15px; text-shadow: 0 1px 4px rgba(0,0,0,.6); } .foot a { color: #fff; }
+.modal { position: fixed; inset: 0; background: rgba(14, 18, 34, .6); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.mcard { width: min(460px, 92vw); background: var(--navy); border-radius: 10px; overflow: hidden; text-align: center; padding-bottom: 20px; }
+.mcard.wide { width: min(760px, 94vw); }
+.mcard p { margin: 14px 24px; color: #c8d0ea; line-height: 1.5; }
+.mcard input { width: calc(100% - 48px); font: 600 22px var(--text); padding: 10px 14px; border-radius: 8px; border: 0; margin-bottom: 18px; }
+#trophyGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; padding: 18px; text-align: left; }
+.tro { background: var(--navy2); border-radius: 8px; padding: 10px 14px; opacity: .45; }
+.tro.got { opacity: 1; border-left: 5px solid var(--gold); }
+.tro b { font-family: var(--title); font-size: 24px; font-weight: 400; display: block; } .tro span { font-size: 14px; color: #c8d0ea; }
+#toast { position: fixed; left: 50%; top: 90px; transform: translateX(-50%); background: var(--gold); color: var(--navy); padding: 10px 24px; border-radius: 8px; font-weight: 600; font-size: 18px; z-index: 12; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+#toast b { font-family: var(--title); font-size: 24px; font-weight: 400; margin-left: 6px; }
+#menu > * { flex-shrink: 0; }
+.rbtns { flex-wrap: wrap; padding: 0 16px; } .rbtns button { white-space: nowrap; } .go.sm { padding: 6px 34px; }

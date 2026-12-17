@@ -32,17 +32,20 @@
   <p class="trackinfo" id="trackInfo"></p>
   <div class="pills" id="pills"></div>
   <div class="board">
-    <div class="bh"><span>Deine Läufe</span><span class="bhr">Prototyp · nur lokal</span></div>
-    <div class="cols"><span></span><span></span><span>Zeit</span><span>Abstand</span></div>
+    <div class="bh"><span>Wochenrangliste</span><span class="bhr" id="boardInfo"></span></div>
+    <div class="cols"><span></span><span></span><span>Zeit</span><span>Punkte</span></div>
     <div id="runs"></div>
-    <div class="record"><span class="rl">Bahnrekord</span><span class="rv" id="recTime">–</span><span class="rn">Du</span></div>
+    <div class="record"><span class="rl">Bahnrekord</span><span class="rv" id="recTime">–</span><span class="rn" id="recName">–</span></div>
   </div>
   <div class="touch" id="touchHint" hidden>Noch keine Handy-Version – bitte am PC mit Tastatur spielen.</div>
+  <div class="mybest" id="myBest"><span id="myBestText"></span><button class="share" id="shareBtn">Teilen <kbd>T</kbd></button></div>
   <button class="go" id="goBtn">Los <kbd>Leertaste</kbd></button>
   <div class="small">
+    <button class="sb" id="trophyBtn">Trophäen <kbd>P</kbd></button>
     <button class="sb" id="helpBtn">Steuerung <kbd>H</kbd></button>
     <button class="sb" id="soundBtn">Ton <kbd>M</kbd></button>
   </div>
+  <div class="foot"><b id="footName"></b> · <a href="#" id="renameLink">Name ändern</a> · Testmodus: Rangliste mit Demo-Fahrern, nur lokal</div>
   <div class="help" id="help" hidden>
     <b>Start:</b> <kbd>Leertaste</kbd> im Takt drücken, der Ring zeigt den nächsten Schritt. Mit dem Tempo wird der Takt schneller.<br>
     <b>Aufspringen:</b> <kbd>↓</kbd> in der goldenen Zone auf dem Eis. Die Zeit läuft ab deinem ersten Schritt.<br>
@@ -56,8 +59,24 @@
   <div class="rt" id="resTime"></div>
   <div class="rs" id="resSub"></div>
   <div class="rsplits" id="resSplits"></div>
-  <div class="rbtns"><button class="go sm" id="againBtn">Nochmal <kbd>R</kbd></button><button class="sb" id="menuBtn">Menü <kbd>Esc</kbd></button></div>
+  <div class="rbtns"><button class="go sm" id="againBtn">Nochmal <kbd>R</kbd></button><button class="sb" id="menuBtn">Menü <kbd>Esc</kbd></button><button class="sb" id="shareBtn2">Teilen <kbd>T</kbd></button></div>
 </div>
+<div id="nameModal" class="modal" hidden>
+  <div class="mcard">
+    <div class="rh">Wie heißt du?</div>
+    <p>Dein Name ist dein Konto, ohne Passwort. Am anderen Gerät einfach gleich eintippen. Wähl einen einzigartigen Namen.</p>
+    <input id="nameInput" maxlength="24" autocomplete="off" placeholder="z. B. Bauchrutsch-Bertl">
+    <button class="go sm" id="nameOk">Passt <kbd>Enter</kbd></button>
+  </div>
+</div>
+<div id="trophyModal" class="modal" hidden>
+  <div class="mcard wide">
+    <div class="rh">Trophäen <span id="trophyCount"></span></div>
+    <div id="trophyGrid"></div>
+    <button class="sb" id="trophyClose">Schließen <kbd>Esc</kbd></button>
+  </div>
+</div>
+<div id="toast" hidden></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
