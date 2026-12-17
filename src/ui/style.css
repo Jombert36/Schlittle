@@ -208,7 +208,7 @@ body.slowmo canvas#c { filter: saturate(1.25) contrast(1.05); }
   .rt { font-size: 64px; }
 }
 @media (max-height: 820px) {
-  #result { top: auto; bottom: 10px; transform: translateX(-50%); max-height: calc(100vh - 160px); overflow-y: auto; padding-bottom: 12px; }
+  #result { max-height: calc(100vh - 20px); overflow-y: auto; padding-bottom: 12px; }
   .rh { font-size: 26px; padding: 5px; } .rt { font-size: 54px; margin-top: 6px; } .rs { margin: 4px 14px 8px; font-size: 14px; }
   .rsplits { gap: 1px 14px; font-size: 14px; padding: 0 28px 10px; } .rsplits b { font-size: 18px; }
   .rrec { height: 34px; margin-bottom: 10px; } .rrin .rv, .rrin .rn { font-size: 22px; }
@@ -218,3 +218,4 @@ body:has(#result:not([hidden])) #ghostInfo, body:has(#result:not([hidden])) .chi
 
 .rsplits .hd { font-size: 12px; font-weight: 600; color: #8fa0d8; text-transform: uppercase; letter-spacing: .5px; }
 .rsplits > :nth-child(4n+2), .rsplits > :nth-child(4n+3), .rsplits > :nth-child(4n) { text-align: right; }
+body:has(#result:not([hidden])) #toast { top: auto; bottom: 18px; }
