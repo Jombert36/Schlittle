@@ -83,7 +83,7 @@ button { font: inherit; cursor: pointer; }
 .rh.red { background: var(--red); color: #fff; } .rh.green { background: #5bb56f; color: #fff; }
 .rt { font-family: var(--title); font-size: 84px; line-height: 1; margin-top: 14px; }
 .rs { font-weight: 600; color: #b9c2dd; margin: 6px 18px 12px; }
-.rsplits { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 18px; text-align: left; padding: 0 34px 18px; font-size: 16px; }
+.rsplits { display: grid; grid-template-columns: 1fr auto auto auto; gap: 4px 18px; text-align: left; padding: 0 34px 18px; font-size: 16px; }
 .rsplits .g { color: var(--green); } .rsplits .r { color: #ff7a70; } .rsplits b { font-family: var(--title); font-size: 22px; font-weight: 400; }
 .rbtns { display: flex; gap: 12px; justify-content: center; align-items: center; }
 
@@ -215,3 +215,6 @@ body.slowmo canvas#c { filter: saturate(1.25) contrast(1.05); }
   .recshare { font-size: 24px; padding: 8px 22px; margin-bottom: 10px; }
 }
 body:has(#result:not([hidden])) #ghostInfo, body:has(#result:not([hidden])) .chips { display: none; }
+
+.rsplits .hd { font-size: 12px; font-weight: 600; color: #8fa0d8; text-transform: uppercase; letter-spacing: .5px; }
+.rsplits > :nth-child(4n+2), .rsplits > :nth-child(4n+3), .rsplits > :nth-child(4n) { text-align: right; }

@@ -267,6 +267,14 @@ function showSplit(idx, t) {
   el.hidden = false; splitT = 3.5;
 }
 
+// Zwischenzeiten aus einem Ghost (Frames alle 0,05 s ab erstem Schritt, Zeit läuft ab der Startlinie)
+function splitsFromFrames(rec) {
+  if (!rec?.length) return null;
+  const tAt = s0 => { for (let k = 1; k < rec.length; k++) if (rec[k][0] >= s0) { const a = rec[k - 1][0], b2 = rec[k][0]; return (k - 1 + (s0 - a) / Math.max(1e-6, b2 - a)) * FRAME; } return null; };
+  const t0 = tAt(T.startBeam); if (t0 == null) return null;
+  const out = T.splits.map(x => { const t = tAt(x.s); return t == null ? null : t - t0; });
+  return out.every(x => x != null) ? out : null;
+}
 function setResRec(name, t, wipe) {
   const el = $('resRec');
   const html = `<span class="rl">Bahnrekord</span><span class="rv">${fmt(t)} s</span><span class="rn">${esc(name)}</span>`;
@@ -298,14 +306,20 @@ function finishRun() {
   $('resTime').textContent = fmt(run.t);
   $('resSub').textContent = (b ? (isBest ? `${fmtDiff(run.t - b.t)} auf deine alte Bestzeit` : `${fmtDiff(run.t - b.t)} auf deine Bestzeit · Lauf ${rank} von ${runs.length}`) : 'Erster Lauf auf dieser Bahn')
     + ` · Top ${fmt(r.vmax * 3.6, 1)} km/h`;
-  // Sektoren: wo hast du Zeit geholt oder verloren (gegen deine bisherige Bestzeit)
-  const cuts = [0, ...run.splits, run.t], refCuts = b?.splits?.length === run.splits.length ? [0, ...b.splits, b.t] : null;
-  const sec = cuts.slice(1).map((c, i) => ({ t: c - cuts[i], d: refCuts ? (c - cuts[i]) - (refCuts[i + 1] - refCuts[i]) : null }));
-  const bestGain = refCuts ? sec.reduce((m, x, i) => (x.d < sec[m].d ? i : m), 0) : -1;
+  // Sektoren: Zeit pro Sektor, Differenz zu deiner bisherigen Bestzeit und zum Bahnrekord
+  const cuts = [0, ...run.splits, run.t];
+  const toCuts = (sp, t) => (sp?.length === run.splits.length && t ? [0, ...sp, t] : null);
+  const own = toCuts(b?.splits, b?.t), rec = toCuts(splitsFromFrames(recBefore.rec), recBefore.t);
+  const secD = (ref, i) => (ref ? (cuts[i + 1] - cuts[i]) - (ref[i + 1] - ref[i]) : null);
+  const dCell = d => `<span class="${d == null || Math.abs(d) < 0.005 ? '' : d < 0 ? 'g' : 'r'}">${d == null ? '–' : Math.abs(d) < 0.005 ? '±0,00' : fmtDiff(d)}</span>`;
+  const sec = cuts.slice(1).map((c, i) => ({ t: c - cuts[i], dOwn: secD(own, i), dRec: secD(rec, i) }));
+  const bestGain = own ? sec.reduce((m, x, i) => (x.dOwn < sec[m].dOwn ? i : m), 0) : -1;
   const names = ['Start', 'Sektor 2', 'Sektor 3', 'Sektor 4'];
-  const rows = sec.map((x, i) => `<span>${names[i]}${i === bestGain && x.d < 0 ? ' <em class="gain">hier geholt</em>' : ''}</span><b>${fmt(x.t)}</b><span class="${x.d == null ? '' : x.d < 0 ? 'g' : 'r'}">${x.d == null ? '' : fmtDiff(x.d)}</span>`);
-  rows.push(`<span>Bandenkontakte</span><b>${run.bande}</b><span></span>`);
-  if (run.tips) rows.push(`<span>Gekippt</span><b>${run.tips}</b><span class="r">teuer</span>`);
+  const rows = [`<span class="hd"></span><span class="hd">Zeit</span><span class="hd">Dein Bestes</span><span class="hd">Rekord</span>`];
+  sec.forEach((x, i) => rows.push(`<span>${names[i]}${i === bestGain && x.dOwn < 0 ? ' <em class="gain">hier geholt</em>' : ''}</span><b>${fmt(x.t)}</b>${dCell(x.dOwn)}${dCell(x.dRec)}`));
+  rows.push(`<span>Gesamt</span><b>${fmt(run.t)}</b>${dCell(b ? run.t - b.t : null)}${dCell(run.t - recBefore.t)}`);
+  rows.push(`<span>Bandenkontakte</span><b>${run.bande}</b><span></span><span></span>`);
+  if (run.tips) rows.push(`<span>Gekippt</span><b>${run.tips}</b><span class="r">teuer</span><span></span>`);
   $('resSplits').innerHTML = rows.join('');
   endTimer = 1.8;
   const isRecord = run.t < recBefore.t - 0.0001, margin = recBefore.t - run.t;
@@ -338,7 +352,7 @@ function crashRun(why) {
   $('resHead').className = 'rh red';
   $('resTime').textContent = 'DNF';
   $('resSub').textContent = why === 'abflug' ? `Mit ${fmt(r.v * 3.6, 0)} km/h viel zu schnell für die Kurve, über die Kante raus und ab ins Gelände. Die Sanitäter sind unterwegs.` : why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurvenkante gekracht. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
-  $('resSplits').innerHTML = r.splits.map((t, i) => `<span>${T.splits[i].name}</span><b>${fmt(t)}</b><span></span>`).join('');
+  $('resSplits').innerHTML = r.splits.map((t, i) => `<span>${T.splits[i].name}</span><b>${fmt(t)}</b><span></span><span></span>`).join('');
   endTimer = 3.2;
 }
 
