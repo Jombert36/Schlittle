@@ -203,7 +203,7 @@ function finishRun() {
   if (L.submitRecord(TRACK_ID, { t: run.t, name: L.getName() || 'Du', rec: curRec }) && run.t < recBefore.t) { trophy('record'); banner('Bahnrekord!', 'green', 3); }
   trophy('first');
   if (run.bande === 0 && run.tips === 0) trophy('clean');
-  if (run.splits[0] != null && run.splits[0] < 9.7) trophy('rocket');
+  if (run.splits[0] != null && run.splits[0] < 4.78) trophy('rocket');
   if ((r.aeroTotal || 0) >= 20) trophy('aero');
   if (fmt(run.t) === '55,55') trophy('schnaps');
   if (Math.abs(run.t - recBefore.t - 0.01) < 0.005) trophy('krimi');
@@ -216,7 +216,7 @@ function crashRun(why) {
   $('resHead').textContent = 'Unfall · nicht gewertet';
   $('resHead').className = 'rh red';
   $('resTime').textContent = 'DNF';
-  $('resSub').textContent = why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurve hinaus. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
+  $('resSub').textContent = why === 'abflug' ? `Mit ${fmt(r.v * 3.6, 0)} km/h viel zu schnell für die Kurve, raus über die Bande. Die Sanitäter sind unterwegs.` : why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurve hinaus. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
   $('resSplits').innerHTML = r.splits.map((t, i) => `<span>${T.splits[i].name}</span><b>${fmt(t)}</b><span></span>`).join('');
   endTimer = 3.2;
 }
@@ -284,16 +284,16 @@ function updateHud(dt) {
   let txt = '', hot = false;
   if (r.state === 'ready') txt = '<kbd>Leertaste</kbd> im Takt drücken – anschieben!';
   else if (r.state === 'push') {
-    if (r.s < JUMP_MIN) txt = 'Im Takt: drücken, wenn der Ring trifft (Tick = jetzt)';
+    if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd>, wenn der Strich im goldenen Feld ist';
     else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen! (goldene Zone)' : '<kbd>↓</kbd> Aufspringen in der goldenen Zone'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Gold = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: viel schneller auf Geraden – in Steilkurven kippst du!';
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Gold = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber zu schnell in der Steilkurve fliegst du raus';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {
     const p = (r.age - r.lastStep) / idealInterval(r.v);
-    const ring = $('ring');
-    ring.style.transform = `scale(${1 + Math.max(0, 1 - p) * 1.4})`;
-    ring.classList.toggle('now', Math.abs(p - 1) < 0.3);
+    const m = $('ring');
+    m.style.left = Math.min(100, p * 50) + '%';
+    m.classList.toggle('now', Math.abs(p - 1) < 0.3);
   }
 }
 
@@ -367,7 +367,6 @@ function frame(now) {
     $('aeroChip').classList.toggle('on', r.aero);
     document.querySelector('.tr').classList.toggle('aero', !!r.aero);
     $('streaks').classList.toggle('on', !!r.aero && r.v > 15);
-    if (r.warnAero) { if ($('banner').hidden || bannerT < 0.2) banner('Kopf hoch! Steilkurve', 'gold warn', 0.3); }
     if (r.state === 'push' && r.age >= beatNext) { beatNext = r.lastStep + idealInterval(r.v); if (r.age - r.lastStep > 0.05) { audio.tick(); beatNext = 1e9; } }
     if (r.state === 'push' && beatNext === 1e9 && r.lastStep > beatLast) { beatLast = r.lastStep; beatNext = r.lastStep + idealInterval(r.v); }
   } else audio.update(0, false, 0, dt);

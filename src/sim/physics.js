@@ -14,6 +14,7 @@ export const P = {
   AERO_KD: 0.4, // Luftwiderstand in Aero-Haltung
   AERO_STEER: 0.8, // Lenkkraft in Aero-Haltung
   EXIT: 0.9,    // Nachschwingen am Kurvenausgang
+  CURVE_MARGIN: 1.06, // so viel mehr Querbeschleunigung als die Ideal-Fahrt hält die Kurve aus
   TIP_SEV: 105,// km/h + 15·Querschwung: ab hier wird Kippen zum Unfall
 };
 export const LINE_TOL = 0.13; // grüne Zone um die Ideallinie (rad)
@@ -24,7 +25,7 @@ export function idealInterval(v) { return Math.max(0.24, 0.55 - v * 0.03); }
 export function createRider() {
   return {
     s: 0, v: 0, phi: 0, dphi: 0, u: 0, state: 'ready', age: 0, t: 0, timing: false,
-    aero: false, scrub: 0, runT: 0, trace: [], aeroT: 0, warnAero: false, result: null, splits: [], splitIdx: 0, bande: 0, touch: false, tipT: 0, tips: 0,
+    aero: false, scrub: 0, runT: 0, trace: [], aeroT: 0, overT: 0, warnAero: false, result: null, splits: [], splitIdx: 0, bande: 0, touch: false, tipT: 0, tips: 0,
     lastStep: -1, steps: 0, stepQ: 0, jumpQ: 0, phiEq: 0, crashS: 0,
   };
 }
@@ -51,7 +52,7 @@ export function step(r, T, inp, dt, ev) {
   const cosG = 1 / Math.sqrt(1 + S.grade * S.grade), sinG = S.grade * cosG;
 
   if (r.state === 'ready') {
-    if (inp.step) { inp.step = false; r.state = 'push'; r.v = 1.4; r.lastStep = r.age; r.steps = 1; r.timing = true; r.t = 0; ev.push({ type: 'step', q: 1 }); ev.push({ type: 'clock' }); }
+    if (inp.step) { inp.step = false; r.state = 'push'; r.v = 1.4; r.lastStep = r.age; r.steps = 1; ev.push({ type: 'step', q: 1 }); }
     inp.jump = false;
     return;
   }
@@ -102,17 +103,11 @@ export function step(r, T, inp, dt, ev) {
   const u = inp.u;
   r.u = u;
   r.aero = !!inp.aero;
-  // Aero in Steilkurven nicht haltbar: Warnung vorher, dann Kippen
-  const iS = Math.min(T.n - 1, Math.round(r.s / DS)), iA = Math.min(T.n - 1, Math.round((r.s + v * 1.3) / DS));
-  r.warnAero = r.aero && !T.steep[iS] && T.steep[iA] === 1;
-  if (r.aero && T.steep[iS] && Math.abs(r.phi) > 0.9) r.aeroT += dt; else r.aeroT = Math.max(0, r.aeroT - dt * 2);
-  if (r.aeroT > 0.35) {
-    r.aeroT = 0;
-    if (v * 3.6 + 15 * Math.abs(r.dphi) > P.TIP_SEV + 15) crash(r, ev, 'kippen');
-    else { r.state = 'tipped'; r.tipT = 2.4; r.tips++; ev.push({ type: 'tip', v, d: r.dphi, aero: true }); }
-    r.dphi = 0;
-    return;
-  }
+  r.warnAero = false;
+  // zu schnell für die Steilkurve: raus über die Bande
+  const iK = Math.min(T.n - 1, Math.round(r.s / DS));
+  if (T.steep[iK] && v * v * Math.abs(S.kappa) > T.demandLim[iK]) r.overT += dt; else r.overT = Math.max(0, r.overT - dt);
+  if (r.overT > 0.15) { crash(r, ev, 'abflug'); return; }
   const exitKick = S.kappa * S.dk < 0 ? P.EXIT * v * v * S.dk : 0; // Kurvenausgang schlägt zur Gegenseite
   const dd = (cen * Math.cos(r.phi) - G * cosG * Math.sin(r.phi)) / R - P.DAMP * r.dphi + P.STEER * (r.aero ? P.AERO_STEER : 1) * u + S.bump + exitKick;
   r.dphi += dd * dt;
@@ -127,7 +122,7 @@ export function step(r, T, inp, dt, ev) {
   if (lim > 1.38) {
     // hohe Außenwand: wer drüber hinaus will, kippt
     r.touch = false;
-    if (Math.abs(r.phi) > lim || N < -1) {
+    if (Math.abs(r.phi) > lim + 0.08 || N < -2) {
       if (v * 3.6 + 15 * Math.abs(r.dphi) > P.TIP_SEV) { crash(r, ev, 'kippen'); }
       else { r.state = 'tipped'; r.tipT = 2.4; r.tips++; ev.push({ type: 'tip', v, d: r.dphi }); }
       r.dphi = 0;
@@ -176,6 +171,30 @@ export function computeIdeal(T) {
     for (let j = Math.max(0, i - W); j <= Math.min(T.n - 1, i + W); j++) { const w = Math.exp(-((j - i) ** 2) / (2 * sig * sig)); sw += w; sv += w * src[j]; }
     T.idealPhi[i] = sv / sw;
   }
+  computeCurveLimits(T);
+}
+
+// Kurven-Grenze: Referenzfahrt des Autopiloten ohne Aero; 6 % mehr Querbeschleunigung hält die Kurve noch aus
+export function computeCurveLimits(T) {
+  T.demandLim = new Float32Array(T.n).fill(1e9);
+  const dem = new Float32Array(T.n);
+  const r = createRider(), inp = { u: 0, step: false, jump: false, aero: false }, ev = [];
+  let next = 0;
+  for (let k = 0; k < 240 * 120 && r.result == null; k++) {
+    if ((r.state === 'ready' || r.state === 'push') && r.age >= next) { inp.step = true; next = r.age + idealInterval(r.v); }
+    if (r.state === 'push' && r.s > JUMP_IDEAL + 2) inp.jump = true;
+    inp.u = botInput(r, T);
+    step(r, T, inp, 1 / 240, ev);
+    const i = Math.min(T.n - 1, Math.round(r.s / DS));
+    dem[i] = Math.max(dem[i], r.v * r.v * Math.abs(T.kappa[i]));
+  }
+  const lim = new Float32Array(T.n).fill(1e9);
+  for (let i = 0; i < T.n; i++) if (T.steep[i]) {
+    let m = 0;
+    for (let j = Math.max(0, i - 30); j <= Math.min(T.n - 1, i + 30); j++) m = Math.max(m, dem[j]);
+    lim[i] = Math.max(8, m * P.CURVE_MARGIN);
+  }
+  T.demandLim = lim;
 }
 
 // Autopilot (für Tests und die Menü-Kamera)

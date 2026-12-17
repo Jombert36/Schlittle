@@ -35,7 +35,7 @@ export function buildTrack() {
   }
   const n = kap.length;
   const T = {
-    n, length: (n - 1) * DS, finishS, startBeam: 0, steep: new Uint8Array(n),
+    n, length: (n - 1) * DS, finishS, startBeam: 40, steep: new Uint8Array(n),
     kappa: Float32Array.from(kap),
     px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
     fx: new Float32Array(n), fy: new Float32Array(n), fz: new Float32Array(n),
@@ -90,7 +90,7 @@ export function buildTrack() {
   }
   const L = finishS;
   T.splits = [
-    { s: 65, name: 'Startzeit' },
+    { s: 100, name: 'Startzeit' },
     { s: Math.round(L * 0.42), name: 'Zwischenzeit 1' },
     { s: Math.round(L * 0.74), name: 'Zwischenzeit 2' },
   ];

@@ -65,7 +65,7 @@ export function submitRecord(trackId, rec) {
 export const TROPHIES = [
   { id: 'first', name: 'Erste Fahrt', desc: 'Einen Lauf ins Ziel gebracht' },
   { id: 'clean', name: 'Saubere Sache', desc: 'Ein Lauf ohne Bande und ohne Kippen' },
-  { id: 'rocket', name: 'Startrakete', desc: 'Startzeit unter 9,70 s' },
+  { id: 'rocket', name: 'Startrakete', desc: 'Startzeit unter 4,78 s' },
   { id: 'aero', name: 'Kopf runter', desc: '20 Sekunden Aero in einem Lauf' },
   { id: 'banden', name: 'Bandenküsser', desc: '10 Bandenkontakte in einem Lauf' },
   { id: 'record', name: 'Bahnrekord', desc: 'Den Bahnrekord geholt' },

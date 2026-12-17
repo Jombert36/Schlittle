@@ -19,7 +19,7 @@
   <div class="tv tr"><span class="val" id="hudSpeed">0,0</span><span class="unit">km/h</span></div>
   <div id="split" class="split" hidden><div class="sn" id="splitName"></div><div class="sv"><span id="splitTime"></span><span id="splitDiff"></span></div></div>
   <div id="banner" hidden></div>
-  <div id="rhythm" hidden><div class="target"></div><div class="ring" id="ring"></div><div class="rq" id="rq"></div></div>
+  <div id="rhythm" hidden><div class="bar"><div class="zone"></div><div class="mark" id="ring"></div></div><div class="rq" id="rq"></div></div>
   </div>
   <div id="prompt" hidden></div>
   <div id="progress"><div id="progFill"></div></div>
@@ -47,9 +47,9 @@
   </div>
   <div class="foot"><b id="footName"></b> · <a href="#" id="renameLink">Name ändern</a> · Testmodus: Rangliste mit Demo-Fahrern, nur lokal</div>
   <div class="help" id="help" hidden>
-    <b>Start:</b> <kbd>Leertaste</kbd> im Takt drücken, der Ring zeigt den nächsten Schritt. Mit dem Tempo wird der Takt schneller.<br>
+    <b>Start:</b> <kbd>Leertaste</kbd> im Takt drücken: Ein Strich läuft durch den Balken, drück, wenn er im goldenen Feld ist. Mit dem Tempo wird der Takt schneller. Die Zeit läuft erst ab der Startlinie am Ende der Anschubzone.<br>
     <b>Aufspringen:</b> <kbd>↓</kbd> in der goldenen Zone auf dem Eis. Die Zeit läuft ab deinem ersten Schritt.<br>
-    <b>Fahrt:</b> <kbd>←</kbd> <kbd>→</kbd> lenken. Fährst du unsauber, rutschst du (Eisspray, Kratzen). Ghosts: gold = Bahnrekord, hellblau = deine Bestzeit. <kbd>↑</kbd> halten = Aero: auf Geraden deutlich schneller, aber in Steilkurven nicht haltbar, da kippst du. Vor jeder Steilkurve warnt dich „Kopf hoch!“. Am Kurvenausgang schwingt's dich zur Gegenseite. Bande kostet Zeit, zu hoch in der Kurve kippst du. Bei Vollgas wird's ein Unfall.<br>
+    <b>Fahrt:</b> <kbd>←</kbd> <kbd>→</kbd> lenken. Fährst du unsauber, rutschst du (Eisspray, Kratzen). Ghosts: gold = Bahnrekord, hellblau = deine Bestzeit. <kbd>↑</kbd> halten = Aero: deutlich schneller. Kommst du damit zu schnell in eine Steilkurve, fliegst du raus.  Am Kurvenausgang schwingt's dich zur Gegenseite. Bande kostet Zeit, zu hoch in der Kurve kippst du. Bei Vollgas wird's ein Unfall.<br>
     <b>Sonst:</b> <kbd>R</kbd> Neustart · <kbd>Esc</kbd> Menü · <kbd>M</kbd> Ton
   </div>
 </div>

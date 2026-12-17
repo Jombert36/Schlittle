@@ -130,3 +130,10 @@ button { font: inherit; cursor: pointer; }
 #toast b { font-family: var(--title); font-size: 24px; font-weight: 400; margin-left: 6px; }
 #menu > * { flex-shrink: 0; }
 .rbtns { flex-wrap: wrap; padding: 0 16px; } .rbtns button { white-space: nowrap; } .go.sm { padding: 6px 34px; }
+
+#rhythm { bottom: 120px; }
+#rhythm .bar { position: absolute; left: -190px; top: -14px; width: 380px; height: 28px; background: rgba(29,36,64,.85); border-radius: 14px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+#rhythm .zone { position: absolute; left: 35%; width: 30%; top: 0; bottom: 0; background: rgba(212,166,58,.75); }
+#rhythm .mark { position: absolute; top: 2px; bottom: 2px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; left: 0; }
+#rhythm .mark.now { background: var(--green); box-shadow: 0 0 10px var(--green); }
+#rhythm .rq { top: -62px; }
