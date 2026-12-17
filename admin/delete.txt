@@ -4,3 +4,7 @@
 #   ghosts/2026-W52_n:testle
 #   trophies/n:testle
 # Nach dem Löschen kann die Liste leer gemacht werden; schon gelöschte Pfade schaden nicht.
+results/2026-W51_n:kamikatzi
+ghosts/2026-W51_n:kamikatzi
+trophies/n:kamikatzi
+records/gletscherle-2
