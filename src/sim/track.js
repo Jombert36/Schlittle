@@ -48,7 +48,7 @@ export function buildTrack() {
     if (s < 45) return 0.035;
     if (s > finishS) return -0.17;
     if (s > finishS - 70) return 0.03;
-    return 0.125 + 0.03 * Math.sin(s / 70) + 0.015 * Math.sin(s / 23 + 1);
+    return 0.15 + 0.03 * Math.sin(s / 70) + 0.015 * Math.sin(s / 23 + 1);
   };
   let th = 0, x = 0, y = 0, z = 0;
   for (let i = 0; i < n; i++) {

@@ -4,15 +4,15 @@ import { sample, R, DS } from './track.js';
 
 export const P = {
   G: 9.81,
-  KD: 5.2e-4,   // Luftwiderstand pro v²
+  KD: 8e-4,   // Luftwiderstand pro v²
   MU: 0.008,    // Eisreibung
   KS: 0.08,     // Rutschen neben der Ideallinie
   KW: 0.02,     // Schlingern
   KU: 0.25,     // Lenken kostet etwas
   STEER: 3.2,   // Lenkkraft (rad/s²)
   DAMP: 0.7,
-  AERO_KD: 0.6, // Luftwiderstand in Aero-Haltung
-  AERO_STEER: 0.7, // Lenkkraft in Aero-Haltung
+  AERO_KD: 0.55, // Luftwiderstand in Aero-Haltung
+  AERO_STEER: 0.8, // Lenkkraft in Aero-Haltung
   EXIT: 0.9,    // Nachschwingen am Kurvenausgang
   TIP_SEV: 105,// km/h + 15·Querschwung: ab hier wird Kippen zum Unfall
 };
@@ -24,7 +24,7 @@ export function idealInterval(v) { return Math.max(0.24, 0.55 - v * 0.03); }
 export function createRider() {
   return {
     s: 0, v: 0, phi: 0, dphi: 0, u: 0, state: 'ready', age: 0, t: 0, timing: false,
-    aero: false, scrub: 0, trace: [], result: null, splits: [], splitIdx: 0, bande: 0, touch: false, tipT: 0, tips: 0,
+    aero: false, scrub: 0, runT: 0, trace: [], result: null, splits: [], splitIdx: 0, bande: 0, touch: false, tipT: 0, tips: 0,
     lastStep: -1, steps: 0, stepQ: 0, jumpQ: 0, phiEq: 0, crashS: 0,
   };
 }
@@ -55,6 +55,7 @@ export function step(r, T, inp, dt, ev) {
     inp.jump = false;
     return;
   }
+  r.runT += dt;
   if (r.state === 'push') {
     if (inp.step) {
       inp.step = false;

@@ -114,7 +114,7 @@ export function createScene(canvas, T) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     g.setIndex(idx);
-    scene.add(new THREE.Mesh(g, lineMat));
+    // Ideallinie ausgeblendet (Jomb: lieber Ghosts)
     // dezente Pfeile in der Mitte
     const cp = [], ci = [];
     const P3 = (s2, off) => { pointAt(T, s2, ip(s2) + off, 0.016, tmp); return [tmp.x, tmp.y, tmp.z]; };
@@ -124,7 +124,7 @@ export function createScene(canvas, T) {
       for (const q of v) cp.push(...q);
       ci.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
-    scene.add(new THREE.Mesh(geo(cp, ci), arrowMat));
+
   }
   const cGood = new THREE.Color(C.green), cMid = new THREE.Color(0xf1c40f), cBad = new THREE.Color(C.red), cLine = new THREE.Color();
   function setLineColor(dev) {
@@ -329,7 +329,7 @@ export function createScene(canvas, T) {
   box(0.44, 0.06, 1.1, 0x2a2f3a, 0, 0.09, 0, sled);
   box(0.03, 0.05, 1.18, 0xc9d1dd, 0.18, 0.035, 0, sled);
   box(0.03, 0.05, 1.18, 0xc9d1dd, -0.18, 0.035, 0, sled);
-  const prone = new THREE.Group(); body.add(prone);
+  const prone = new THREE.Group(); prone.name = 'prone'; body.add(prone);
   box(0.42, 0.24, 0.78, C.navy, 0, 0.25, -0.08, prone);
   box(0.12, 0.02, 0.7, C.gold, 0, 0.375, -0.08, prone);
   const helmet = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), mat(C.red)); helmet.position.set(0, 0.29, -0.6); helmet.castShadow = true; prone.add(helmet);
@@ -339,7 +339,7 @@ export function createScene(canvas, T) {
     box(0.12, 0.1, 0.16, 0x111318, sd * 0.1, 0.2, 1.14, prone);
     box(0.1, 0.1, 0.55, C.navy2, sd * 0.25, 0.18, -0.02, prone);
   }
-  const runner = new THREE.Group(); body.add(runner); runner.position.set(-0.45, 0, 0.35);
+  const runner = new THREE.Group(); runner.name = 'runner'; body.add(runner); runner.position.set(-0.45, 0, 0.35);
   const legs = [];
   for (const sd of [-1, 1]) {
     const leg = new THREE.Group(); leg.position.set(sd * 0.1, 0.9, 0); runner.add(leg);
@@ -462,7 +462,7 @@ export function createScene(canvas, T) {
   }
 
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M4 = new THREE.Matrix4(), q = new THREE.Quaternion();
-  let tumble = 0, tipRoll = 0, lastBloodS = -1;
+  let tumble = 0, tipRoll = 0, lastBloodS = -1, aeroCam = 0;
 
   function update(r, dt, mode, time) {
     if (mode === 'menu') {
@@ -511,10 +511,11 @@ export function createScene(canvas, T) {
     const back = pushing ? 5.5 : 4.0;
     const Sb = sample(T, r.s - back);
     const camPhi = r.phi * 0.22;
-    pointAt(T, r.s - back, camPhi, pushing ? 2.2 : 1.3, tmp);
+    aeroCam += ((r.aero ? 1 : 0) - aeroCam) * Math.min(1, dt * 5);
+    pointAt(T, r.s - back, camPhi, pushing ? 2.2 : 1.3 - aeroCam * 0.3, tmp);
     const shake = pushing ? 0 : Math.min(0.06, r.v * r.v * 0.00004);
     const px = tmp.x + (Math.random() - 0.5) * shake, py = tmp.y + 0.35 + (Math.random() - 0.5) * shake, pz = tmp.z + (Math.random() - 0.5) * shake;
-    const fov = 70 + Math.min(20, r.v * 0.5);
+    const fov = 70 + Math.min(20, r.v * 0.5) + aeroCam * 6;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
     pointAt(T, r.s + 10, r.phi * 0.55, 0.3, tmp);
     const roll = r.phi * 0.38;
@@ -539,8 +540,38 @@ export function createScene(canvas, T) {
   }
   addEventListener('resize', resize); resize();
 
+  // ---------- Ghosts ----------
+  const ghosts = {};
+  const gX = new THREE.Vector3(), gY = new THREE.Vector3(), gZ = new THREE.Vector3(), gM = new THREE.Matrix4();
+  function ghost(key, color) {
+    if (ghosts[key]) return ghosts[key];
+    const g = rider.clone(true);
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.38, depthWrite: false });
+    g.traverse(o => { if (o.isMesh) { o.material = m; o.castShadow = false; } });
+    g.position.set(0, -9999, 0); g.rotation.set(0, 0, 0);
+    g.children[0].rotation.set(0, 0, 0); g.children[0].position.set(0, 0, 0);
+    scene.add(g);
+    return (ghosts[key] = g);
+  }
+  function setGhost(key, color, f) {
+    const g = ghost(key, color);
+    if (!f) { g.visible = false; return; }
+    g.visible = true;
+    const [s2, phi, pushing] = f;
+    const S = sample(T, s2), c = Math.cos(phi), si = Math.sin(phi);
+    pointAt(T, s2, phi, 0, tmp);
+    gX.set(S.rx * c + S.ux * si, S.uy * si, S.rz * c + S.uz * si);
+    gY.set(S.ux * c - S.rx * si, S.uy * c, S.uz * c - S.rz * si);
+    gZ.set(-S.fx, -S.fy, -S.fz);
+    gM.makeBasis(gX, gY, gZ);
+    g.position.set(tmp.x, tmp.y, tmp.z); g.quaternion.setFromRotationMatrix(gM);
+    g.getObjectByName('prone').visible = !pushing;
+    g.getObjectByName('runner').visible = !!pushing;
+  }
+  function hideGhosts() { for (const k in ghosts) ghosts[k].visible = false; }
+
   return {
-    update, reset, addBlood,
+    update, reset, addBlood, setGhost, hideGhosts,
     render: () => renderer.render(scene, camera),
     get night() { return night; },
   };

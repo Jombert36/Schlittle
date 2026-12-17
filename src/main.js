@@ -26,6 +26,33 @@ const save = runs => { try { localStorage.setItem(KEY, JSON.stringify(runs)); } 
 let runs = load();
 const best = () => runs.reduce((b, r) => (!b || r.t < b.t ? r : b), null);
 
+// ---------- Replays / Ghosts ----------
+const FRAME = 0.05;
+function record(r, rec) {
+  if (r.state === 'ready') return;
+  while (rec.length * FRAME <= r.runT) rec.push([+r.s.toFixed(2), +r.phi.toFixed(3), r.state === 'push' ? 1 : 0]);
+}
+function frameAt(rec, t) {
+  if (!rec || !rec.length) return null;
+  const f = t / FRAME, i = Math.floor(f);
+  if (i >= rec.length - 1) return rec[rec.length - 1];
+  const a = rec[i], b = rec[i + 1], k = f - i;
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2]];
+}
+// Bahnrekord-Ghost: bis es eine globale Rangliste gibt, fährt der Autopilot vor
+const recordGhost = (() => {
+  const g = createRider(), gi = { u: 0, step: false, jump: false }, gev = [], rec = [];
+  let next = 0;
+  for (let k = 0; k < 240 * 120 && g.result == null; k++) {
+    if ((g.state === 'ready' || g.state === 'push') && g.age >= next) { gi.step = true; next = g.age + idealInterval(g.v); }
+    if (g.state === 'push' && g.s > JUMP_IDEAL + 2) gi.jump = true;
+    gi.u = botInput(g, T);
+    step(g, T, gi, 1 / 240, gev);
+    record(g, rec);
+  }
+  return { t: g.result, rec, name: 'Bahnrekord' };
+})();
+
 // ---------- Menü ----------
 function weekLabel() {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(p => [p.type, p.value]));
@@ -59,7 +86,7 @@ $('touchHint').hidden = !coarseOnly;
 
 // ---------- Spielzustand ----------
 let mode = 'menu', r = null, ev = [], keys = {}, inp = { u: 0, step: false, jump: false }, endTimer = 0, promptT = 0, rideT = 0;
-let bannerT = 0, splitT = 0, rqT = 0, liveIdx = 0, refRun = null;
+let bannerT = 0, splitT = 0, rqT = 0, liveIdx = 0, refRun = null, curRec = [];
 const arcPt = a => `${(90 * Math.sin(a)).toFixed(1)} ${(90 * Math.cos(a)).toFixed(1)}`;
 const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${arcPt(a1)}`;
 
@@ -68,7 +95,9 @@ function startRun() {
   r = createRider(); ev = []; inp = { u: 0, step: false, jump: false };
   view.reset(); mode = 'run'; endTimer = 0; rideT = 0;
   $('menu').hidden = true; $('result').hidden = true; $('hud').hidden = false;
-  $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; refRun = best();
+  $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; refRun = best(); curRec = []; view.hideGhosts();
+  const own = refRun?.rec ? refRun : null;
+  $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(recordGhost.t)}` + (own ? `<span class="gk own"></span>Deine Bestzeit ${fmt(own.t)}` : '');
   if (params.get('s')) { r.s = +params.get('s'); r.state = 'ride'; r.v = 32; r.timing = true; r.splitIdx = T.splits.filter(x => x.s < r.s).length; r.splits = T.splits.slice(0, r.splitIdx).map(() => 0); } // Testhilfe
 }
 function toMenu() {
@@ -97,9 +126,11 @@ function showSplit(idx, t) {
 
 function finishRun() {
   const b = best();
-  const run = { t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), bande: r.bande, tips: r.tips, at: Date.now() };
+  const run = { t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), rec: curRec, bande: r.bande, tips: r.tips, at: Date.now() };
   const isBest = !b || run.t < b.t;
-  runs.push(run); runs = runs.slice(-200); save(runs);
+  runs.push(run); runs = runs.slice(-200);
+  for (const x of runs) if (x !== best() && x.rec) delete x.rec; // nur die Bestzeit behält ihr Replay
+  save(runs);
   const sorted = [...runs].sort((x, y) => x.t - y.t), rank = sorted.indexOf(run) + 1;
   banner(isBest ? 'Bestzeit!' : 'Im Ziel', isBest ? 'green' : 'gold', 2.5);
   flash(isBest ? '#2ecc71' : '#e0362c');
@@ -194,7 +225,7 @@ function updateHud(dt) {
   else if (r.state === 'push') {
     if (r.s < JUMP_MIN) txt = 'Im Takt bleiben: drücken, wenn der Ring trifft';
     else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen ab Gelb – je später, desto besser'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grün = Ideallinie, rot = daneben' : '<kbd>↑</kbd> halten = Aero-Haltung: schneller, aber weniger Lenkung';
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · Gold-Ghost = Bahnrekord, Blau = deine Bestzeit' : '<kbd>↑</kbd> halten = Aero-Haltung: schneller, aber weniger Lenkung';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {
@@ -243,15 +274,20 @@ function frame(now) {
       if (BOT) {
         if ((r.state === 'ready' || r.state === 'push') && r.age >= botNext) { inp.step = true; botNext = r.age + idealInterval(r.v); }
         if (r.state === 'push' && r.s > JUMP_IDEAL + 2) inp.jump = true;
-        inp.u = CRASH && r.s > Math.abs(CRASH) ? Math.sign(CRASH) : botInput(r, T);
+        inp.u = CRASH && r.s > Math.abs(CRASH) ? Math.sign(CRASH) : botInput(r, T, +params.get('skill') || 1);
       } else {
         inp.u += Math.max(-7 * DT, Math.min(7 * DT, target - inp.u));
         inp.aero = !!keys.ArrowUp;
       }
       step(r, T, inp, DT, ev);
       r.vmax = Math.max(r.vmax || 0, r.v);
+      if (r.state !== 'crash' && r.result == null) record(r, curRec);
     }
     if (r.state === 'ride') rideT += dt;
+    if (r.state !== 'ready') {
+      view.setGhost('rec', 0xd4a63a, frameAt(recordGhost.rec, r.runT));
+      view.setGhost('own', 0x9fd0ff, refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
+    }
     handleEvents();
     updateHud(dt);
     if (endTimer > 0 && (endTimer -= dt) <= 0) $('result').hidden = false;
