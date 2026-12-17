@@ -70,6 +70,13 @@ export function createAudio() {
     },
     troete() { const f = 220 + Math.random() * 120; tone(f, 'sawtooth', 0.035, 0.7); tone(f * 1.01, 'sawtooth', 0.03, 0.7); },
     split(good) { tone(good ? 988 : 523, 'triangle', 0.12, 0.25); tone(good ? 1318 : 440, 'triangle', 0.1, 0.3, 0.12); },
+    // Bahnrekord: Knall, Fanfare, Kuhglocken und Tröten
+    celebrate() {
+      burst(150, 'lowpass', 0.9, 0.5); tone(60, 'sine', 0.6, 0.4);
+      [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 'triangle', 0.16, 0.5, 0.15 + i * 0.11));
+      for (let k = 0; k < 14; k++) setTimeout(() => (k % 3 ? this.cowbell() : this.troete()), 250 + k * 170);
+      for (let k = 0; k < 8; k++) setTimeout(() => burst(900 + Math.random() * 1500, 'bandpass', 0.35, 0.3), 600 + k * 380);
+    },
     finish(best) { [523, 659, 784, best ? 1046 : 784].forEach((f, i) => tone(f, 'triangle', 0.15, 0.4, i * 0.12)); this.troete(); },
   };
 }

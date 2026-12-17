@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { R, DS, sample, pointAt } from '../sim/track.js';
+import { eqPhi, P } from '../sim/physics.js';
 import { sunPosition, viennaDate } from './sun.js';
 
 const C = {
@@ -91,6 +92,7 @@ export function createScene(canvas, T) {
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
   }
+  let liveLine = null;
   // Ideallinie: Fläche, die nach außen ausfadet; Farbe zeigt live, wie gut man liegt
   const lineMat = new THREE.MeshBasicMaterial({ color: C.green, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false });
   const arrowMat = new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
@@ -130,7 +132,9 @@ export function createScene(canvas, T) {
       lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
       lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 4));
       lg.setIndex(li);
-      scene.add(new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: C.green, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false })));
+      const lm = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: C.green, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      lm.frustumCulled = false; scene.add(lm);
+      liveLine = { geo: lg, HW, NCL, lo: 0, hi: rows - 1, prof: Array.from({ length: NCL + 1 }, (_, j) => { const x = -1 + 2 * j / NCL; return 0.42 * Math.exp(-x * x * 4.5) * (1 - x * x); }) };
     }
     // dezente Pfeile in der Mitte
     const cp = [], ci = [];
@@ -568,6 +572,35 @@ export function createScene(canvas, T) {
     m.position.set(x, y + 0.06, z); scene.add(m); splats.push(m);
   }
 
+  // Ideallinie live (Jomb: Option A): zeigt für DEIN aktuelles Tempo, wo dich die Kurve hindrückt.
+  // Genau dieser Wert entscheidet auch übers Rutschen/Eisspray: auf der Linie spritzt nichts.
+  let lineV = 0;
+  function updateLiveLine(r, dt) {
+    const L = liveLine; if (!L || (!r && L.static)) return;
+    L.static = !r;
+    const pos = L.geo.attributes.position.array, col = L.geo.attributes.color.array, W = L.NCL + 1;
+    const riding = r && r.state !== 'ready' && r.state !== 'push';
+    lineV += ((r ? r.v : 0) - lineV) * Math.min(1, dt * 6);
+    const ak = r?.aeroK || 0, af = 1 + (P.AERO_EQ - 1) * ak;
+    const r0 = r ? Math.max(0, Math.floor((r.s - 12) / (DS * STEP))) : 0;
+    const r1 = r ? Math.min(rows - 1, Math.ceil((r.s + 170) / (DS * STEP))) : rows - 1;
+    // alte Zeilen außerhalb des Fensters ausblenden
+    for (let rr = L.lo; rr <= L.hi; rr++) if (rr < r0 || rr > r1) for (let j = 0; j < W; j++) col[(rr * W + j) * 4 + 3] = 0;
+    for (let rr = r0; rr <= r1; rr++) {
+      const i = rr * STEP, s2 = i * DS, g = T.grade[i], cosG = 1 / Math.sqrt(1 + g * g);
+      const p = riding ? eqPhi(lineV * lineV * T.kappa[i], P.G * cosG) * af : T.idealPhi[i];
+      const d = r ? s2 - r.s : 0, fade = !r ? 1 : d < 0 ? Math.max(0, 1 + d / 12) : Math.max(0, 1 - Math.max(0, d - 90) / 80);
+      for (let j = 0; j < W; j++) {
+        const x = -1 + 2 * j / L.NCL, k = rr * W + j;
+        pointAt(T, s2, p + x * L.HW, 0.012, tmp);
+        pos[k * 3] = tmp.x; pos[k * 3 + 1] = tmp.y; pos[k * 3 + 2] = tmp.z;
+        col[k * 4 + 3] = L.prof[j] * fade;
+      }
+    }
+    L.lo = r0; L.hi = r1;
+    L.geo.attributes.position.needsUpdate = true; L.geo.attributes.color.needsUpdate = true;
+  }
+
   function update(r, dt, mode, time) {
     if (mode === 'menu') {
       rider.visible = false;
@@ -704,8 +737,44 @@ export function createScene(canvas, T) {
   }
   function hideGhosts() { for (const k in ghosts) ghosts[k].visible = false; }
 
+  // ---------- Feuerwerk über dem Ziel (Bahnrekord) ----------
+  const FW_N = 1600, fwPos = new Float32Array(FW_N * 3), fwCol = new Float32Array(FW_N * 3), fwVel = new Float32Array(FW_N * 3), fwLife = new Float32Array(FW_N);
+  const fwGeo = new THREE.BufferGeometry();
+  fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3)); fwGeo.setAttribute('color', new THREE.BufferAttribute(fwCol, 3));
+  const fw = new THREE.Points(fwGeo, new THREE.PointsMaterial({ size: 0.9, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  fw.frustumCulled = false; fw.visible = false; scene.add(fw);
+  let fwT = 0, fwNext = 0, fwI = 0;
+  const FW_COLS = [[1, 0.8, 0.25], [0.18, 0.8, 0.44], [1, 0.25, 0.2], [1, 1, 1], [0.55, 0.75, 1]];
+  function fireworks(sec = 6) { fwT = sec; fwNext = 0; fw.visible = true; fwLife.fill(0); }
+  function burstAt(x, y, z) {
+    const c = FW_COLS[(rand() * FW_COLS.length) | 0];
+    for (let k = 0; k < 160; k++) {
+      const i = fwI = (fwI + 1) % FW_N, u = rand() * 2 - 1, th = rand() * Math.PI * 2, sp = 9 + rand() * 5, rr = Math.sqrt(1 - u * u);
+      fwPos.set([x, y, z], i * 3); fwVel.set([rr * Math.cos(th) * sp, u * sp, rr * Math.sin(th) * sp], i * 3);
+      fwCol.set(c, i * 3); fwLife[i] = 1.6 + rand() * 0.6;
+    }
+  }
+  function updateFireworks(dt) {
+    if (!fw.visible) return;
+    fwT -= dt;
+    if (fwT > 0 && (fwNext -= dt) <= 0) {
+      fwNext = 0.25 + rand() * 0.35;
+      const S = sample(T, T.finishS + 10 + rand() * 30);
+      burstAt(S.px + S.rx * (rand() - 0.5) * 30, S.py + 18 + rand() * 12, S.pz + S.rz * (rand() - 0.5) * 30);
+    }
+    let alive = 0;
+    for (let i = 0; i < FW_N; i++) {
+      if (fwLife[i] <= 0) { fwPos[i * 3 + 1] = -1e5; continue; }
+      alive++; fwLife[i] -= dt;
+      fwVel[i * 3 + 1] -= 6 * dt; for (let a = 0; a < 3; a++) { fwVel[i * 3 + a] *= 1 - dt * 1.2; fwPos[i * 3 + a] += fwVel[i * 3 + a] * dt; }
+      const f = Math.min(1, fwLife[i]); fwCol[i * 3] *= 1 - dt * 0.4 * (1 - f); fwCol[i * 3 + 1] *= 1 - dt * 0.4 * (1 - f); fwCol[i * 3 + 2] *= 1 - dt * 0.4 * (1 - f);
+    }
+    fwGeo.attributes.position.needsUpdate = true; fwGeo.attributes.color.needsUpdate = true;
+    if (fwT <= 0 && !alive) fw.visible = false;
+  }
+
   return {
-    update, reset, addBlood, setGhost, hideGhosts,
+    update: (r, dt, mode, time) => { update(r, dt, mode, time); updateLiveLine(mode === 'menu' ? null : r, dt); updateFireworks(dt); }, reset: () => { reset(); fwT = 0; fwLife.fill(0); fw.visible = false; }, addBlood, setGhost, hideGhosts, fireworks,
     render: () => renderer.render(scene, camera),
     get night() { return night; },
   };

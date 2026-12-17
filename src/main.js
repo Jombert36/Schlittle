@@ -151,7 +151,8 @@ function shareText() {
   const me = S.myBest, row = S.board.find(x => backend.isMe(x));
   const spr = ['Bist du schneller als ich?', 'Kopf voraus und durch!', 'Trau dich in den Eiskanal.', 'Mach mir das nach.'];
   const line = me ? `\n🏔 ${fmt(me.time)} s${row ? ` · Platz ${row.rank}` : ''} im „${TRACK_INFO.name}“ (KW ${S.week.number})` : '';
-  return `🏆 ${spr[(Math.random() * spr.length) | 0]}${line}\n👉 ${SITE}`;
+  const recLine = S.record && backend.isMe(S.record) ? `\n🏆 Bahnrekord: ${fmt(S.record.time)} s` : '';
+  return `🏆 ${spr[(Math.random() * spr.length) | 0]}${line}${recLine}\n👉 ${SITE}`;
 }
 const SITE = /^https?:\/\/[^/]*\.(web|firebase)app/.test(location.origin) ? location.origin + '/' : 'https://schlittle.web.app';
 async function share() {
@@ -199,7 +200,17 @@ function renderMenu() {
   $('modeInfo').textContent = backend.ONLINE ? 'Online-Rangliste' : 'Testmodus: Rangliste mit Demo-Fahrern, nur lokal';
   $('soundBtn').innerHTML = `Ton ${audio.muted ? 'an' : 'aus'} <kbd>M</kbd>`;
   maybeCheckTrophies();
+  fitMenu();
 }
+// Menü passt sich jeder Fenstergröße an: alles inkl. Start-Knopf ohne Scrollen sichtbar
+const menuIn = (() => { const m = $('menu'), d = document.createElement('div'); d.id = 'menuIn'; while (m.firstChild) d.appendChild(m.firstChild); m.appendChild(d); return d; })();
+function fitMenu() {
+  if ($('menu').hidden) return;
+  menuIn.style.zoom = 1;
+  const z = Math.max(0.45, Math.min(1.3, (innerHeight - 24) / menuIn.scrollHeight, (innerWidth - 24) / Math.max(menuIn.scrollWidth, 900)));
+  menuIn.style.zoom = z.toFixed(3);
+}
+addEventListener('resize', fitMenu);
 function untilEnd() {
   const ms = S.week.end - Date.now(), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24;
   return d > 0 ? `${d} T ${h} Std` : `${h} Std ${Math.floor(ms / 6e4) % 60} Min`;
@@ -218,7 +229,7 @@ const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0
 function startRun() {
   if (!S.name) { openModal('nameModal'); return; }
   if (weekOf().id !== S.week.id) { S.week = weekOf(); S.board = []; S.myBest = null; S.ownGhost = null; refresh(); } // neue Woche
-  closePanel();
+  closePanel(); slowT = 0; slowDone = false; simAcc = 0; $('recBanner').hidden = true;
   audio.init();
   $('hudName').textContent = S.name;
   $('ghostChip').classList.toggle('off', !showGhosts); $('ghostInfo').style.opacity = showGhosts ? 1 : 0.35;
@@ -256,6 +267,20 @@ function showSplit(idx, t) {
   el.hidden = false; splitT = 3.5;
 }
 
+function setResRec(name, t, wipe) {
+  const el = $('resRec');
+  const html = `<span class="rl">Bahnrekord</span><span class="rv">${fmt(t)} s</span><span class="rn">${esc(name)}</span>`;
+  if (!wipe) { el.innerHTML = `<div class="rrin">${html}</div>`; return; }
+  el.innerHTML = `<div class="rrin out">${el.querySelector('.rrin')?.innerHTML || ''}</div><div class="rrin in">${html}</div>`;
+}
+function celebrate(name, margin, before) {
+  const g = $('recBanner');
+  g.innerHTML = `<div class="k">Neuer Bahnrekord</div><div class="n">${esc(name)}</div><div class="d">${fmt(margin)} s schneller als ${esc(before.name)}${margin < 0.05 ? ' · Hundertstel-Krimi!' : ''}</div>`;
+  g.hidden = false; g.classList.remove('show'); void g.offsetWidth; g.classList.add('show');
+  clearTimeout(celebrate.h); celebrate.h = setTimeout(() => { g.hidden = true; }, 5200);
+  view.fireworks(7); audio.celebrate(); flash('#d4a63a'); $('banner').hidden = true; bannerT = 0;
+  $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(before.t - margin)} · ${esc(name)}`;
+}
 function finishRun() {
   const b = best();
   const recBefore = currentRecord();
@@ -273,14 +298,24 @@ function finishRun() {
   $('resTime').textContent = fmt(run.t);
   $('resSub').textContent = (b ? (isBest ? `${fmtDiff(run.t - b.t)} auf deine alte Bestzeit` : `${fmtDiff(run.t - b.t)} auf deine Bestzeit · Lauf ${rank} von ${runs.length}`) : 'Erster Lauf auf dieser Bahn')
     + ` · Top ${fmt(r.vmax * 3.6, 1)} km/h`;
-  const rows = T.splits.map((s, i) => {
-    const ref = b?.splits?.[i], d = ref != null ? run.splits[i] - ref : null;
-    return `<span>${s.name}</span><b>${fmt(run.splits[i])}</b><span class="${d == null ? '' : d < 0 ? 'g' : 'r'}">${d == null ? '' : fmtDiff(d)}</span>`;
-  });
+  // Sektoren: wo hast du Zeit geholt oder verloren (gegen deine bisherige Bestzeit)
+  const cuts = [0, ...run.splits, run.t], refCuts = b?.splits?.length === run.splits.length ? [0, ...b.splits, b.t] : null;
+  const sec = cuts.slice(1).map((c, i) => ({ t: c - cuts[i], d: refCuts ? (c - cuts[i]) - (refCuts[i + 1] - refCuts[i]) : null }));
+  const bestGain = refCuts ? sec.reduce((m, x, i) => (x.d < sec[m].d ? i : m), 0) : -1;
+  const names = ['Start', 'Sektor 2', 'Sektor 3', 'Sektor 4'];
+  const rows = sec.map((x, i) => `<span>${names[i]}${i === bestGain && x.d < 0 ? ' <em class="gain">hier geholt</em>' : ''}</span><b>${fmt(x.t)}</b><span class="${x.d == null ? '' : x.d < 0 ? 'g' : 'r'}">${x.d == null ? '' : fmtDiff(x.d)}</span>`);
   rows.push(`<span>Bandenkontakte</span><b>${run.bande}</b><span></span>`);
   if (run.tips) rows.push(`<span>Gekippt</span><b>${run.tips}</b><span class="r">teuer</span>`);
   $('resSplits').innerHTML = rows.join('');
   endTimer = 1.8;
+  const isRecord = run.t < recBefore.t - 0.0001, margin = recBefore.t - run.t;
+  $('recShare').hidden = !isRecord; $('shareBtn2').hidden = isRecord;
+  setResRec(isRecord ? recBefore.name : currentRecord().name, isRecord ? recBefore.t : currentRecord().t, false);
+  if (isRecord) {
+    celebrate(S.name, margin, recBefore);
+    S.record = { time: +run.t.toFixed(2), name: S.name, rec: curRec.slice(), uid: backend.myUid() }; // ab sofort bist du der Gold-Ghost
+    setTimeout(() => setResRec(S.name, run.t, true), 1900);
+  } else if (run.t - recBefore.t < 0.05) setTimeout(() => banner('Hundertstel-Krimi!', 'gold', 2.4), 900);
   // Online speichern: Wochenzeit (nur wenn schneller), Bahnrekord, Trophäen
   const frames = curRec.slice(), splits = run.splits.map(x => +x.toFixed(2)), time = +run.t.toFixed(2);
   (async () => {
@@ -289,7 +324,7 @@ function finishRun() {
       if (res.improved) { S.myBest = { time, splits }; S.ownGhost = null; }
       let newRecord = false;
       if (time < recBefore.t) newRecord = await backend.submitRecord(TRACK_ID, S.name, time, S.week.id, frames);
-      if (newRecord) { banner('Bahnrekord!', 'green', 3); S.record = { time, name: S.name, rec: frames, uid: backend.myUid() }; }
+      if (newRecord) S.record = { time, name: S.name, rec: frames, uid: backend.myUid() };
       trophyToasts(await trophies.afterRun({ time, crashed: false, splits, bande: run.bande, tips: run.tips, aeroT: r?.aeroTotal || 0, record: { time: recBefore.t }, newRecord }));
       S.board = await backend.getBoard(S.week.id, 100);
     } catch (e) { console.error(e); toast('Zeit konnte nicht gespeichert werden. Internet weg?'); }
@@ -414,7 +449,7 @@ addEventListener('keydown', e => {
   if (k === 'm' || k === 'M') { audio.toggle(); $('muteChip').classList.toggle('off', audio.muted); if (mode === 'menu') renderMenu(); return; }
   if (mode === 'menu') {
     if ((k === ' ' || k === 'Enter') && !e.repeat) startRun();
-    if (k === 'h' || k === 'H') $('help').hidden = !$('help').hidden;
+    if (k === 'h' || k === 'H') { $('help').hidden = !$('help').hidden; fitMenu(); }
     if (k === 'p' || k === 'P') showTrophies();
     if (k === 'l' || k === 'L') showBoard('week');
     if (k === 'w' || k === 'W') showBoard('season');
@@ -433,23 +468,31 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.key] = false; });
 addEventListener('blur', () => { keys = {}; });
 $('goBtn').onclick = startRun;
-$('shareBtn').onclick = share; $('shareBtn2').onclick = share;
+$('shareBtn').onclick = share; $('shareBtn2').onclick = share; $('recShare').onclick = share;
 $('trophyBtn').onclick = () => showTrophies(); $('boardBtn').onclick = () => showBoard('week'); $('wcBtn').onclick = () => showBoard('season'); $('statsBtn').onclick = showStats;
 $('nameOk').onclick = saveName;
 $('renameLink').onclick = e => { e.preventDefault(); openModal('nameModal'); };
 $('againBtn').onclick = startRun;
 $('menuBtn').onclick = toMenu;
-$('helpBtn').onclick = () => { $('help').hidden = !$('help').hidden; };
+$('helpBtn').onclick = () => { $('help').hidden = !$('help').hidden; fitMenu(); };
 $('soundBtn').onclick = () => { audio.init(); audio.toggle(); renderMenu(); };
 
 // ---------- Schleife ----------
-let last = performance.now(), time = 0, botNext = 0;
+let last = performance.now(), time = 0, botNext = 0, simAcc = 0, slowT = 0, slowDone = false;
 const DT = 1 / 240;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
   if (mode === 'run' && r) {
     const target = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
-    const n = Math.round(dt / DT) * X;
+    // Zeitlupe kurz vor dem Ziel, wenn ein Bahnrekord drin sein könnte
+    if (r.state === 'ride' && r.s > T.finishS - 22 && r.s < T.finishS && !slowDone) {
+      const proj = r.t + (T.finishS - r.s) / Math.max(1, r.v);
+      if (proj < currentRecord().t + 0.15) slowT = 1;
+    }
+    if (slowT > 0 && r.result != null) { slowT -= dt * 1.4; if (slowT <= 0) slowDone = true; }
+    const scale = slowT > 0 ? 0.22 : 1;
+    simAcc += dt * X * scale;
+    const n = Math.floor(simAcc / DT); simAcc -= n * DT;
     for (let i = 0; i < n; i++) {
       if (BOT) {
         if ((r.state === 'ready' || r.state === 'push') && r.age >= botNext) { inp.step = true; botNext = r.age + idealInterval(r.v); }
@@ -480,7 +523,8 @@ function frame(now) {
     if (r.state === 'push' && r.age >= beatNext) { beatNext = r.lastStep + idealInterval(r.v); if (r.age - r.lastStep > 0.05) { audio.tick(); beatNext = 1e9; } }
     if (r.state === 'push' && beatNext === 1e9 && r.lastStep > beatLast) { beatLast = r.lastStep; beatNext = r.lastStep + idealInterval(r.v); }
   } else audio.update(0, false, 0, dt);
-  view.update(r, dt, mode, time);
+  view.update(r, slowT > 0 ? dt * 0.3 : dt, mode, time);
+  document.body.classList.toggle('slowmo', slowT > 0);
   view.render();
   requestAnimationFrame(frame);
 }
