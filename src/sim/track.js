@@ -7,19 +7,54 @@ const DEG = Math.PI / 180;
 const LT = 30;              // Länge der Übergangsbögen in m
 
 // ['S', Länge] Gerade · ['C', Winkel (+ = links), Radius] Kurve · ['F', Länge] Auslauf nach dem Ziel
-export const TRACK_INFO = {
-  name: 'Eiskanal Gletscherle',
-  place: 'Probebahn',
-  week: 'KW 51',
+// Bahnen-Katalog. Eine Bahn pro Woche (Mo 0:00 – So 23:59 Wien).
+// WICHTIG: laufende und vergangene Wochen nie ändern. Neue Bahnen nur HINTEN an ROTATION anhängen.
+export const TRACKS = {
+  'gletscherle-2': { name: 'Eiskanal Gletscherle', segs: [
+    ['S', 55], ['C', 60, 34], ['S', 30], ['C', -110, 24], ['S', 30], ['C', 140, 22],
+    ['S', 45], ['C', -80, 30], ['C', 80, 30], ['S', 45], ['C', -320, 30], ['S', 55],
+    ['C', 115, 23], ['S', 35], ['C', -95, 22], ['S', 35], ['C', 70, 32],
+    ['S', 35], ['C', -290, 27], ['S', 35], ['C', 150, 17], ['S', 30], ['C', -70, 30], ['S', 70], ['F', 95], // 2. Kreisel + Haarnadel
+  ] },
+  'wirbele-1': { name: 'Eiskanal Wirbele', segs: [ // drei Kreisel
+    ['S', 55], ['C', -70, 32], ['S', 35], ['C', 330, 28], ['S', 50], ['C', -100, 24], ['S', 35], ['C', 85, 30],
+    ['S', 40], ['C', -300, 26], ['S', 45], ['C', 120, 22], ['S', 35], ['C', -75, 30], ['S', 40], ['C', 60, 34],
+    ['S', 35], ['C', 280, 25], ['S', 40], ['C', -90, 28], ['S', 65], ['F', 95],
+  ] },
+  'nadele-1': { name: 'Eiskanal Nadele', segs: [ // Haarnadeln
+    ['S', 55], ['C', 55, 34], ['S', 40], ['C', -170, 18], ['S', 45], ['C', 165, 18], ['S', 50], ['C', -60, 32],
+    ['C', 60, 32], ['S', 40], ['C', -175, 17], ['S', 45], ['C', 90, 26], ['S', 35], ['C', 170, 18], ['S', 50],
+    ['C', -80, 30], ['S', 35], ['C', -160, 19], ['S', 40], ['C', 100, 25], ['S', 70], ['F', 95],
+  ] },
+  'gamsle-1': { name: 'Eiskanal Gamsle', segs: [ // schnell, Schlangenlinien + Steilkurven
+    ['S', 60], ['C', 45, 40], ['S', 35], ['C', -120, 26], ['S', 40], ['C', 60, 36], ['C', -60, 36], ['C', 60, 36],
+    ['S', 45], ['C', 135, 24], ['S', 45], ['C', -50, 40], ['C', 50, 40], ['S', 40], ['C', -150, 23], ['S', 40],
+    ['C', 70, 34], ['C', -70, 34], ['S', 35], ['C', 125, 25], ['S', 45], ['C', -110, 27], ['S', 75], ['F', 95],
+  ] },
+  'zirbele-1': { name: 'Eiskanal Zirbele', segs: [ // Labyrinth + großer Kreisel
+    ['S', 55], ['C', -65, 32], ['S', 35], ['C', 130, 23], ['S', 35], ['C', -55, 34], ['C', 55, 34], ['C', -55, 34],
+    ['S', 40], ['C', 360, 30], ['S', 50], ['C', -140, 21], ['S', 40], ['C', 90, 27], ['S', 35], ['C', -100, 24],
+    ['S', 40], ['C', 165, 18], ['S', 40], ['C', -70, 32], ['S', 70], ['F', 95],
+  ] },
+  'foehnle-1': { name: 'Eiskanal Föhnle', segs: [ // weite, schnelle Bögen und Doppel-Haarnadel am Schluss
+    ['S', 60], ['C', 50, 42], ['S', 40], ['C', -95, 32], ['S', 45], ['C', 110, 30], ['S', 50], ['C', -70, 38],
+    ['S', 40], ['C', 240, 31], ['S', 50], ['C', -85, 30], ['S', 45], ['C', 100, 30], ['S', 30], ['C', -165, 21],
+    ['S', 35], ['C', 165, 20], ['S', 40], ['C', -60, 34], ['S', 75], ['F', 95],
+  ] },
 };
-const SEGS = [
-  ['S', 55], ['C', 60, 34], ['S', 30], ['C', -110, 24], ['S', 30], ['C', 140, 22],
-  ['S', 45], ['C', -80, 30], ['C', 80, 30], ['S', 45], ['C', -320, 30], ['S', 55],
-  ['C', 115, 23], ['S', 35], ['C', -95, 22], ['S', 35], ['C', 70, 32],
-  ['S', 35], ['C', -290, 27], ['S', 35], ['C', 150, 17], ['S', 30], ['C', -70, 30], ['S', 70], ['F', 95], // 2. Kreisel + Haarnadel
-];
+// Reihenfolge ab KW 52/2026 (Mo 21.12.2026), danach wiederholt sie sich
+export const ROTATION = ['wirbele-1', 'gamsle-1', 'nadele-1', 'zirbele-1', 'foehnle-1', 'gletscherle-2'];
+const ROT_START = Date.UTC(2026, 11, 20, 23); // Mo 21.12.2026 0:00 Wien
+const WEEK_MS = 7 * 864e5;
+export function trackIdForWeek(week) {
+  if (week.start < ROT_START - 864e5) return 'gletscherle-2'; // KW 51/2026 und davor
+  const k = Math.round((week.start - ROT_START) / WEEK_MS);
+  return ROTATION[((k % ROTATION.length) + ROTATION.length) % ROTATION.length];
+}
+export const DEFAULT_TRACK = 'gletscherle-2';
 
-export function buildTrack() {
+export function buildTrack(id = DEFAULT_TRACK) {
+  const SEGS = (TRACKS[id] || TRACKS[DEFAULT_TRACK]).segs;
   const kap = [];
   const fill = (k, len) => { for (let i = 0, n = Math.round(len / DS); i < n; i++) kap.push(k); };
   let finishS = 0;
@@ -36,7 +71,7 @@ export function buildTrack() {
   }
   const n = kap.length;
   const T = {
-    n, length: (n - 1) * DS, finishS, startBeam: 40, steep: new Uint8Array(n), curve: new Uint8Array(n),
+    id, name: (TRACKS[id] || TRACKS[DEFAULT_TRACK]).name, n, length: (n - 1) * DS, finishS, startBeam: 40, steep: new Uint8Array(n), curve: new Uint8Array(n),
     kappa: Float32Array.from(kap),
     px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
     fx: new Float32Array(n), fy: new Float32Array(n), fz: new Float32Array(n),

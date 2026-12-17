@@ -2,7 +2,7 @@ import '@fontsource/bebas-neue';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import './ui/style.css';
-import { buildTrack, TRACK_INFO, sample } from './sim/track.js';
+import { buildTrack, sample, trackIdForWeek, TRACKS } from './sim/track.js';
 import { createRider, step, computeIdeal, botInput, idealInterval, JUMP_MIN, JUMP_IDEAL, LINE_TOL } from './sim/physics.js';
 import { createScene } from './game/scene.js';
 import { createAudio } from './game/audio.js';
@@ -10,8 +10,12 @@ import * as backend from './game/backend.js';
 import * as trophies from './game/trophies.js';
 import { weekOf, viennaParts, seasonWeeksUntil, seasonLabel } from './sim/time.js';
 
-const T = buildTrack();
+const params0 = new URLSearchParams(location.search);
+// Bahn der Woche (Testhilfe ?track=id nur außerhalb der Live-Version)
+const TRACK_ID = import.meta.env.MODE !== 'production' && TRACKS[params0.get('track')] ? params0.get('track') : trackIdForWeek(weekOf());
+const T = buildTrack(TRACK_ID);
 computeIdeal(T);
+const TRACK_INFO = { name: T.name };
 const view = createScene(document.getElementById('c'), T);
 const audio = createAudio();
 const params = new URLSearchParams(location.search);
@@ -27,7 +31,8 @@ const KEY = 'schlittle.runs.v2';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
 const save = runs => { try { localStorage.setItem(KEY, JSON.stringify(runs)); } catch { /* egal */ } };
 let runs = load();
-const best = () => runs.reduce((b, r) => (!b || r.t < b.t ? r : b), null);
+const myRuns = () => runs.filter(r => (r.track || 'gletscherle-2') === TRACK_ID);
+const best = () => myRuns().reduce((b, r) => (!b || r.t < b.t ? r : b), null);
 
 // ---------- Replays / Ghosts ----------
 const FRAME = 0.05;
@@ -58,11 +63,12 @@ const recordGhost = (() => {
 
 // ---------- Menü + Systeme (wie Aufwindle) ----------
 const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TRACK_ID = 'gletscherle-2'; // neue ID, wenn sich die Bahn ändert (alte Zeiten gelten nicht)
 const S = { week: weekOf(), board: [], myBest: null, record: null, ownGhost: null, name: (localStorage.getItem('schlittle.name') || '').replace(/^"|"$/g, '') };
 const weekLabel = (w = S.week) => { const a = new Date(w.start), b = new Date(w.end - 864e5), f = d => new Intl.DateTimeFormat('de-AT', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'numeric' }).format(d); return `KW ${w.number} · ${f(a)}–${f(b)}`; };
 // Bahnrekord: global gespeichert, solange keiner existiert fährt der Autopilot die Vorgabe
-const currentRecord = () => S.record && S.record.time < recordGhost.t ? { t: S.record.time, name: S.record.name, rec: S.record.rec, uid: S.record.uid } : { t: recordGhost.t, name: 'Autopilotle', rec: recordGhost.rec };
+// Bahnrekord nur von echten Fahrern (kein Autopilot mehr). Noch keiner: t = Infinity, kein Gold-Geist
+const currentRecord = () => S.record ? { t: S.record.time, name: S.record.name, rec: S.record.rec, uid: S.record.uid } : { t: Infinity, name: '–', rec: null };
+const fmtT = t => (Number.isFinite(t) ? fmt(t) : '–');
 function toast(html, dur = 2.6) { const t = $('toast'); t.innerHTML = html; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, dur * 1000); }
 function trophyToasts(list) { list.forEach((tr, i) => setTimeout(() => { toast(`<span class="ti">${tr.icon}</span>Neue Trophäe<b>${esc(tr.name)}</b><small>${esc(tr.desc)}</small>`, 3.4); audio.split?.(true); }, 500 + i * 3600)); }
 function cabinetHtml(doc, own) {
@@ -183,16 +189,15 @@ function renderMenu() {
   let curves = 0, inC = false;
   for (let i = 0; i < T.n; i++) { const c = Math.sign(Math.abs(T.kappa[i]) > 0.004 ? T.kappa[i] : 0); if (c && c !== inC) curves++; inC = c; }
   const drop = T.py[0] - T.py[Math.round(T.finishS / 0.5)];
-  $('trackInfo').textContent = `${TRACK_INFO.place} · ${Math.round(T.finishS).toLocaleString('de-AT')} m · ${curves} Kurven · ${Math.round(drop)} m Gefälle`;
-  let vmax = 0; for (let i = 0; i < T.n; i++) vmax = Math.max(vmax, T.idealV[i]);
-  $('pills').innerHTML = `<span>Läufe <b>${runs.length}</b></span><span>Ideal-Topspeed <b>${fmt(vmax * 3.6, 0)} km/h</b></span>`;
+  $('trackInfo').textContent = `${Math.round(T.finishS).toLocaleString('de-AT')} m · ${curves} Kurven · ${Math.round(drop)} m Gefälle`;
+  $('pills').innerHTML = `<span>Läufe <b>${myRuns().length}</b></span>`;
   const rows = S.board.slice(0, 10), me = S.board.find(x => backend.isMe(x));
   if (me && !rows.includes(me)) rows.push(me);
   $('boardInfo').textContent = `${S.board.length} Fahrer · noch ${untilEnd()}`;
   $('runs').innerHTML = rows.length ? rows.map(x => `<div class="run${backend.isMe(x) ? ' me' : ''}"><span class="p">${x.rank}</span><span><a href="#" class="nm2" data-n="${esc(x.name)}">${esc(x.name)}</a>${x.demo ? '<span class="bt">Demo</span>' : ''}</span><span>${fmt(x.time)}</span><span>${x.wc || ''}</span></div>`).join('') : '<div class="run empty">Noch keine Zeiten diese Woche. Fahr die erste!</div>';
   nameLinks($('runs'));
   const rec = currentRecord();
-  $('recTime').textContent = fmt(rec.t) + ' s';
+  $('recTime').textContent = Number.isFinite(rec.t) ? fmt(rec.t) + ' s' : 'noch offen';
   $('recName').textContent = rec.name;
   $('myBestText').textContent = S.myBest ? `Dein Bestes: ${fmt(S.myBest.time)} s · Rang ${me?.rank ?? '–'} · ${me?.wc || 0} Punkte` : 'Noch keine Zeit diese Woche';
   $('shareBtn').hidden = !S.myBest;
@@ -228,19 +233,23 @@ const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0
 
 function startRun() {
   if (!S.name) { openModal('nameModal'); return; }
+  if (trackIdForWeek(weekOf()) !== TRACK_ID && !params.has('track')) { location.reload(); return; } // neue Bahn
   if (weekOf().id !== S.week.id) { S.week = weekOf(); S.board = []; S.myBest = null; S.ownGhost = null; refresh(); } // neue Woche
   closePanel(); slowT = 0; slowDone = false; simAcc = 0; $('recBanner').hidden = true;
   audio.init();
   $('hudName').textContent = S.name;
   $('ghostChip').classList.toggle('off', !showGhosts); $('ghostInfo').style.opacity = showGhosts ? 1 : 0.35;
-  recGhostRec = currentRecord().rec || recordGhost.rec;
+  recGhostRec = currentRecord().rec;
   r = createRider(); ev = []; inp = { u: 0, step: false, jump: false };
   view.reset(); mode = 'run'; endTimer = 0; rideT = 0;
   $('menu').hidden = true; $('result').hidden = true; $('hud').hidden = false;
   $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; beatNext = 1e9; beatLast = -1; refRun = best(); curRec = []; view.hideGhosts();
   if (S.ownGhost && (!refRun?.rec || S.ownGhost.time < refRun.t - 0.005)) refRun = { t: S.ownGhost.time, rec: S.ownGhost.rec, splits: S.myBest?.splits, trace: null };
+  // hältst du selbst den Rekord, ist dein Bestes derselbe Lauf: nur ein (blauer) Rekord-Geist
+  if (backend.isMe(currentRecord())) refRun = refRun ? { ...refRun, rec: null } : null;
   const own = refRun?.rec ? refRun : null;
-  $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(currentRecord().t)}` + (own ? `<span class="gk own"></span>Deine Bestzeit ${fmt(own.t)}` : '');
+  $('ghostInfo').innerHTML = (recGhostRec ? `<span class="gk rec"></span>Bahnrekord ${fmt(currentRecord().t)}` : '') + (own ? `<span class="gk own"></span>Deine Bestzeit ${fmt(own.t)}` : '');
+  $('ghostInfo').hidden = !recGhostRec && !own;
   if (params.get('s')) { r.s = +params.get('s'); r.state = 'ride'; r.v = 32; r.timing = true; r.splitIdx = T.splits.filter(x => x.s < r.s).length; r.splits = T.splits.slice(0, r.splitIdx).map(() => 0); } // Testhilfe
 }
 function toMenu() {
@@ -277,34 +286,34 @@ function splitsFromFrames(rec) {
 }
 function setResRec(name, t, wipe) {
   const el = $('resRec');
-  const html = `<span class="rl">Bahnrekord</span><span class="rv">${fmt(t)} s</span><span class="rn">${esc(name)}</span>`;
+  const html = `<span class="rl">Bahnrekord</span><span class="rv">${Number.isFinite(t) ? fmt(t) + ' s' : 'noch offen'}</span><span class="rn">${esc(name)}</span>`;
   if (!wipe) { el.innerHTML = `<div class="rrin">${html}</div>`; return; }
   el.innerHTML = `<div class="rrin out">${el.querySelector('.rrin')?.innerHTML || ''}</div><div class="rrin in">${html}</div>`;
 }
 function celebrate(name, margin, before) {
   const g = $('recBanner');
-  g.innerHTML = `<div class="k">Neuer Bahnrekord</div><div class="n">${esc(name)}</div><div class="d">${fmt(margin)} s schneller als ${esc(before.name)}${margin < 0.05 ? ' · Hundertstel-Krimi!' : ''}</div>`;
+  g.innerHTML = `<div class="k">Neuer Bahnrekord</div><div class="n">${esc(name)}</div><div class="d">${Number.isFinite(margin) ? `${fmt(margin)} s schneller als ${esc(before.name)}${margin < 0.05 ? ' · Hundertstel-Krimi!' : ''}` : 'Der allererste Bahnrekord!'}</div>`;
   g.hidden = false; g.classList.remove('show'); void g.offsetWidth; g.classList.add('show');
   clearTimeout(celebrate.h); celebrate.h = setTimeout(() => { g.hidden = true; }, 5200);
-  view.fireworks(7); audio.celebrate(); flash('#d4a63a'); $('banner').hidden = true; bannerT = 0;
-  $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(before.t - margin)} · ${esc(name)}`;
+  view.fireworks(7); audio.celebrate(); flash('#4cb8e8'); $('banner').hidden = true; bannerT = 0;
+  $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(r.result)} · ${esc(name)}`;
 }
 function finishRun() {
   const b = best();
   const recBefore = currentRecord();
-  const run = { week: S.week.id, t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), rec: curRec, bande: r.bande, tips: r.tips, at: Date.now() };
+  const run = { week: S.week.id, track: TRACK_ID, t: r.result, splits: r.splits.slice(), trace: r.trace.slice(), rec: curRec, bande: r.bande, tips: r.tips, at: Date.now() };
   const isBest = !b || run.t < b.t;
   runs.push(run); runs = runs.slice(-200);
   for (const x of runs) if (x !== best() && x.rec) delete x.rec; // nur die Bestzeit behält ihr Replay
   save(runs);
-  const sorted = [...runs].sort((x, y) => x.t - y.t), rank = sorted.indexOf(run) + 1;
-  banner(isBest ? 'Bestzeit!' : 'Im Ziel', isBest ? 'green' : 'gold', 2.5);
+  const sorted = myRuns().sort((x, y) => x.t - y.t), rank = sorted.indexOf(run) + 1;
+  banner(isBest ? 'Bestzeit!' : 'Im Ziel', isBest ? 'green' : 'ice', 2.5);
   flash(isBest ? '#2ecc71' : '#e0362c');
   audio.finish(isBest);
   $('resHead').textContent = isBest ? 'Neue Bestzeit' : 'Im Ziel';
   $('resHead').className = 'rh' + (isBest ? ' green' : '');
   $('resTime').textContent = fmt(run.t);
-  $('resSub').textContent = (b ? (isBest ? `${fmtDiff(run.t - b.t)} auf deine alte Bestzeit` : `${fmtDiff(run.t - b.t)} auf deine Bestzeit · Lauf ${rank} von ${runs.length}`) : 'Erster Lauf auf dieser Bahn')
+  $('resSub').textContent = (b ? (isBest ? `${fmtDiff(run.t - b.t)} auf deine alte Bestzeit` : `${fmtDiff(run.t - b.t)} auf deine Bestzeit · Lauf ${rank} von ${myRuns().length}`) : 'Erster Lauf auf dieser Bahn')
     + ` · Top ${fmt(r.vmax * 3.6, 1)} km/h`;
   // Sektoren: Zeit pro Sektor, Differenz zu deiner bisherigen Bestzeit und zum Bahnrekord
   const cuts = [0, ...run.splits, run.t];
@@ -317,7 +326,7 @@ function finishRun() {
   const names = ['Start', 'Sektor 2', 'Sektor 3', 'Sektor 4'];
   const rows = [`<span class="hd"></span><span class="hd">Zeit</span><span class="hd">Dein Bestes</span><span class="hd">Rekord</span>`];
   sec.forEach((x, i) => rows.push(`<span>${names[i]}${i === bestGain && x.dOwn < 0 ? ' <em class="gain">hier geholt</em>' : ''}</span><b>${fmt(x.t)}</b>${dCell(x.dOwn)}${dCell(x.dRec)}`));
-  rows.push(`<span>Gesamt</span><b>${fmt(run.t)}</b>${dCell(b ? run.t - b.t : null)}${dCell(run.t - recBefore.t)}`);
+  rows.push(`<span>Gesamt</span><b>${fmt(run.t)}</b>${dCell(b ? run.t - b.t : null)}${dCell(Number.isFinite(recBefore.t) ? run.t - recBefore.t : null)}`);
   rows.push(`<span>Bandenkontakte</span><b>${run.bande}</b><span></span><span></span>`);
   if (run.tips) rows.push(`<span>Gekippt</span><b>${run.tips}</b><span class="r">teuer</span><span></span>`);
   $('resSplits').innerHTML = rows.join('');
@@ -327,9 +336,9 @@ function finishRun() {
   setResRec(isRecord ? recBefore.name : currentRecord().name, isRecord ? recBefore.t : currentRecord().t, false);
   if (isRecord) {
     celebrate(S.name, margin, recBefore);
-    S.record = { time: +run.t.toFixed(2), name: S.name, rec: curRec.slice(), uid: backend.myUid() }; // ab sofort bist du der Gold-Ghost
+    S.record = { time: +run.t.toFixed(2), name: S.name, rec: curRec.slice(), uid: backend.myUid() }; // ab sofort bist du der Rekord-Ghost
     setTimeout(() => setResRec(S.name, run.t, true), 1900);
-  } else if (run.t - recBefore.t < 0.05) setTimeout(() => banner('Hundertstel-Krimi!', 'gold', 2.4), 900);
+  } else if (run.t - recBefore.t < 0.05) setTimeout(() => banner('Hundertstel-Krimi!', 'ice', 2.4), 900);
   // Online speichern: Wochenzeit (nur wenn schneller), Bahnrekord, Trophäen
   const frames = curRec.slice(), splits = run.splits.map(x => +x.toFixed(2)), time = +run.t.toFixed(2);
   (async () => {
@@ -370,7 +379,7 @@ function handleEvents() {
         break;
       case 'jump':
         audio.jump(e.q);
-        banner(e.late ? 'Zu spät!' : e.q > 0.85 ? 'Perfekt drauf' : e.q > 0.5 ? 'Gut drauf' : 'Zu früh drauf', e.q > 0.85 ? 'green' : e.late ? '' : 'gold', 1.2);
+        banner(e.late ? 'Zu spät!' : e.q > 0.85 ? 'Perfekt drauf' : e.q > 0.5 ? 'Gut drauf' : 'Zu früh drauf', e.q > 0.85 ? 'green' : e.late ? '' : 'ice', 1.2);
         break;
       case 'split': showSplit(e.idx, e.t); break;
       case 'bande': audio.bande(e.imp); flash('#e0362c'); break;
@@ -426,7 +435,7 @@ function updateHud(dt) {
   else if (r.state === 'push') {
     if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd> genau, wenn der Ring den Kreis trifft (grün = perfekt)';
     else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen – knapp vor der roten Startlinie ist ideal'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Gold = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Blau = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {
@@ -501,7 +510,7 @@ function frame(now) {
     // Zeitlupe kurz vor dem Ziel, wenn ein Bahnrekord drin sein könnte
     if (r.state === 'ride' && r.s > T.finishS - 22 && r.s < T.finishS && !slowDone) {
       const proj = r.t + (T.finishS - r.s) / Math.max(1, r.v);
-      if (proj < currentRecord().t + 0.15) slowT = 1;
+      if (Number.isFinite(currentRecord().t) && proj < currentRecord().t + 0.15) slowT = 1;
     }
     if (slowT > 0 && r.result != null) { slowT -= dt * 1.4; if (slowT <= 0) slowDone = true; }
     const scale = slowT > 0 ? 0.22 : 1;
@@ -522,9 +531,9 @@ function frame(now) {
     }
     if (r.state === 'ride') rideT += dt;
     if (r.state !== 'ready') {
-      view.setGhost('rec', 0xd4a63a, showGhosts ? frameAt(recGhostRec, r.runT) : null);
+      view.setGhost('rec', 0x4cb8e8, showGhosts ? frameAt(recGhostRec, r.runT) : null);
       if (r.aero) r.aeroTotal = (r.aeroTotal || 0) + dt;
-      view.setGhost('own', 0x9fd0ff, showGhosts && refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
+      view.setGhost('own', 0xb48cff, showGhosts && refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
     }
     handleEvents();
     updateHud(dt);

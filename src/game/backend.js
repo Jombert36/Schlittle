@@ -52,7 +52,7 @@ export function seedDemo(week, baseT, track) {
   if (Object.values(d.results).some((r) => r.weekId === week.id && r.demo)) return;
   let x = hash(week.id) || 1;
   const rnd = () => ((x = Math.imul(x, 48271) % 2147483647) >>> 0) / 2147483647;
-  const rows = [{ name: 'Autopilotle', t: baseT }, ...BOTS.map((name, i) => ({ name, t: baseT + 0.25 + i * 0.55 + rnd() * 0.5 }))];
+  const rows = [...BOTS.map((name, i) => ({ name, t: baseT + 0.25 + i * 0.55 + rnd() * 0.5 }))];
   for (const b of rows) {
     const u = 'demo-' + nameKey(b.name);
     d.results[week.id + '_' + u] = { weekId: week.id, season: week.season, track, name: b.name, uid: u, time: +b.t.toFixed(2), ts: 0, demo: true };

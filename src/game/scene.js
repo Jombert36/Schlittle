@@ -4,7 +4,7 @@ import { eqPhi, P } from '../sim/physics.js';
 import { sunPosition, viennaDate } from './sun.js';
 
 const C = {
-  navy: 0x1d2440, navy2: 0x2b3a67, gold: 0xd4a63a, red: 0xe0362c, green: 0x2ecc71, white: 0xffffff,
+  navy: 0x1d2440, navy2: 0x2b3a67, gold: 0x4cb8e8, red: 0xe0362c, green: 0x2ecc71, white: 0xffffff,
   grey: 0x6b7490, ice: 0xe8f0fa, wall: 0x3b4662, tree: 0x1f4a35, trunk: 0x5a3a24, snow: 0xf2f5fa,
 };
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, metalness: 0, ...o });
@@ -271,16 +271,15 @@ export function createScene(canvas, T) {
     for (let i = 0; i < T.n; i += 10) {
       const { h } = groundInfo(T.px[i], T.pz[i]);
       const gap = T.py[i] - 2.4 - h;
-      if (gap < 1.5) continue;
+      if (gap < 2.5) continue;
       let blocked = false;
       for (let j = 0; j < T.n; j += 4) if (Math.abs(j - i) > 60 && Math.hypot(T.px[j] - T.px[i], T.pz[j] - T.pz[i]) < 4.5) { blocked = true; break; }
-      for (const sd of [-1, 1]) {
-        if (blocked) continue;
+      if (!blocked && i % 100 === 0) { // nur wenige Stützen (alle ~50 m), mittig unter der Bahn
         const p = new THREE.Mesh(pg, pm);
-        p.position.set(T.px[i] + T.rx[i] * sd * 1.6, h, T.pz[i] + T.rz[i] * sd * 1.6);
-        p.scale.y = gap; p.castShadow = true; scene.add(p);
+        p.position.set(T.px[i], h, T.pz[i]);
+        p.scale.set(1.3, gap + 2.2, 1.3); p.castShadow = true; scene.add(p);
       }
-      if (blocked) { // Brückenträger über der unteren Bahn
+      if (blocked && i % 30 === 0) { // Brückenträger über der unteren Bahn
         const bm = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.8, 1.2), pm);
         bm.position.set(T.px[i], T.py[i] - 1.6, T.pz[i]); bm.rotation.y = Math.atan2(-T.fx[i], -T.fz[i]); scene.add(bm);
       }

@@ -1,6 +1,6 @@
 import { buildTrack, DS } from '../src/sim/track.js';
 import { createRider, step, computeIdeal, botInput, idealInterval, JUMP_IDEAL } from '../src/sim/physics.js';
-const T = buildTrack(); computeIdeal(T);
+const T = buildTrack(process.argv[2]); computeIdeal(T);
 console.log('len', T.length.toFixed(0), 'finish', T.finishS, 'drop', (T.py[0]-T.py[Math.round(T.finishS/DS)]).toFixed(1));
 // self-intersection
 let minD=1e9; for(let i=0;i<T.n;i+=10)for(let j=i+200;j<T.n;j+=10){const d=Math.hypot(T.px[i]-T.px[j],T.pz[i]-T.pz[j]);if(d<minD)minD=d;}
