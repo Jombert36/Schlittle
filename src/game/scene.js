@@ -114,14 +114,24 @@ export function createScene(canvas, T) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     g.setIndex(idx);
-    // dünne Ideallinie (Jomb: die dünne Variante)
-    const lp = [], li = [];
-    for (let r = 0; r < rows; r++) {
-      const i = r * STEP, s2 = i * DS, p = T.idealPhi[i];
-      for (const d of [-0.03, 0.03]) { pointAt(T, s2, p + d, 0.012, tmp); lp.push(tmp.x, tmp.y, tmp.z); }
+    // Ideallinie: weicher Streifen, der nach links und rechts langsam in die Bahnfarbe übergeht
+    {
+      const HW = 0.13, NCL = 12, lp = [], lc = [], li = [];
+      for (let r = 0; r < rows; r++) {
+        const i = r * STEP, s2 = i * DS, p = T.idealPhi[i];
+        for (let j = 0; j <= NCL; j++) {
+          const x = -1 + 2 * j / NCL;
+          pointAt(T, s2, p + x * HW, 0.012, tmp); lp.push(tmp.x, tmp.y, tmp.z);
+          lc.push(1, 1, 1, 0.42 * Math.exp(-x * x * 4.5) * (1 - x * x));
+        }
+      }
+      for (let r = 0; r < rows - 1; r++) for (let j = 0; j < NCL; j++) { const a2 = r * (NCL + 1) + j, b2 = a2 + NCL + 1; li.push(a2, a2 + 1, b2, a2 + 1, b2 + 1, b2); }
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+      lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 4));
+      lg.setIndex(li);
+      scene.add(new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: C.green, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false })));
     }
-    for (let r = 0; r < rows - 1; r++) { const a2 = r * 2; li.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
-    scene.add(new THREE.Mesh(geo(lp, li), new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false })));
     // dezente Pfeile in der Mitte
     const cp = [], ci = [];
     const P3 = (s2, off) => { pointAt(T, s2, ip(s2) + off, 0.016, tmp); return [tmp.x, tmp.y, tmp.z]; };
