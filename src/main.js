@@ -245,7 +245,7 @@ function startRun() {
   $('menu').hidden = true; $('result').hidden = true; $('hud').hidden = false;
   $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; beatNext = 1e9; beatLast = -1; refRun = best(); curRec = []; view.hideGhosts();
   if (S.ownGhost && (!refRun?.rec || S.ownGhost.time < refRun.t - 0.005)) refRun = { t: S.ownGhost.time, rec: S.ownGhost.rec, splits: S.myBest?.splits, trace: null };
-  // hältst du selbst den Rekord, ist dein Bestes derselbe Lauf: nur ein (blauer) Rekord-Geist
+  // hältst du selbst den Rekord, ist dein Bestes derselbe Lauf: nur ein (lila) Rekord-Geist
   if (backend.isMe(currentRecord())) refRun = refRun ? { ...refRun, rec: null } : null;
   const own = refRun?.rec ? refRun : null;
   $('ghostInfo').innerHTML = (recGhostRec ? `<span class="gk rec"></span>Bahnrekord ${fmt(currentRecord().t)}` : '') + (own ? `<span class="gk own"></span>Deine Bestzeit ${fmt(own.t)}` : '');
@@ -295,7 +295,7 @@ function celebrate(name, margin, before) {
   g.innerHTML = `<div class="k">Neuer Bahnrekord</div><div class="n">${esc(name)}</div><div class="d">${Number.isFinite(margin) ? `${fmt(margin)} s schneller als ${esc(before.name)}${margin < 0.05 ? ' · Hundertstel-Krimi!' : ''}` : 'Der allererste Bahnrekord!'}</div>`;
   g.hidden = false; g.classList.remove('show'); void g.offsetWidth; g.classList.add('show');
   clearTimeout(celebrate.h); celebrate.h = setTimeout(() => { g.hidden = true; }, 5200);
-  view.fireworks(7); audio.celebrate(); flash('#4cb8e8'); $('banner').hidden = true; bannerT = 0;
+  view.fireworks(7); audio.celebrate(); flash('#ffffff'); $('banner').hidden = true; bannerT = 0;
   $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(r.result)} · ${esc(name)}`;
 }
 function finishRun() {
@@ -335,9 +335,10 @@ function finishRun() {
   $('recShare').hidden = !isRecord; $('shareBtn2').hidden = isRecord;
   setResRec(isRecord ? recBefore.name : currentRecord().name, isRecord ? recBefore.t : currentRecord().t, false);
   if (isRecord) {
+    endTimer = 5.4; // erst die Rekord-Show, danach das Ergebnisfenster
     celebrate(S.name, margin, recBefore);
     S.record = { time: +run.t.toFixed(2), name: S.name, rec: curRec.slice(), uid: backend.myUid() }; // ab sofort bist du der Rekord-Ghost
-    setTimeout(() => setResRec(S.name, run.t, true), 1900);
+    setTimeout(() => setResRec(S.name, run.t, true), 5800);
   } else if (run.t - recBefore.t < 0.05) setTimeout(() => banner('Hundertstel-Krimi!', 'ice', 2.4), 900);
   // Online speichern: Wochenzeit (nur wenn schneller), Bahnrekord, Trophäen
   const frames = curRec.slice(), splits = run.splits.map(x => +x.toFixed(2)), time = +run.t.toFixed(2);
@@ -435,7 +436,7 @@ function updateHud(dt) {
   else if (r.state === 'push') {
     if (r.s < JUMP_MIN) txt = '<kbd>Leertaste</kbd> genau, wenn der Ring den Kreis trifft (grün = perfekt)';
     else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen – knapp vor der roten Startlinie ist ideal'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Blau = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Lila = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: schneller – aber in Kurven drückt\'s dich dann höher';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {
@@ -531,13 +532,13 @@ function frame(now) {
     }
     if (r.state === 'ride') rideT += dt;
     if (r.state !== 'ready') {
-      view.setGhost('rec', 0x4cb8e8, showGhosts ? frameAt(recGhostRec, r.runT) : null);
+      view.setGhost('rec', 0xb48cff, showGhosts ? frameAt(recGhostRec, r.runT) : null);
       if (r.aero) r.aeroTotal = (r.aeroTotal || 0) + dt;
-      view.setGhost('own', 0xb48cff, showGhosts && refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
+      view.setGhost('own', 0x9fd0ff, showGhosts && refRun?.rec ? frameAt(refRun.rec, r.runT) : null);
     }
     handleEvents();
     updateHud(dt);
-    if (endTimer > 0 && (endTimer -= dt) <= 0) $('result').hidden = false;
+    if (endTimer > 0 && (endTimer -= dt) <= 0) { $('result').hidden = false; $('recBanner').hidden = true; }
     const crowd = Math.max(0, 1 - Math.min(Math.abs(r.s - 20), Math.abs(r.s - T.finishS + 30)) / 70);
     audio.update(r.v, r.state !== 'ready' && r.state !== 'push' && r.v > 0.5, crowd, dt, r.state === 'ride' ? Math.min(1, Math.max(0, (r.scrub - 1.5) / 6)) : 0, r.aeroK || 0);
     $('aeroChip').classList.toggle('on', r.aero);

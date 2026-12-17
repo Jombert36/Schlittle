@@ -4,7 +4,7 @@ import { eqPhi, P } from '../sim/physics.js';
 import { sunPosition, viennaDate } from './sun.js';
 
 const C = {
-  navy: 0x1d2440, navy2: 0x2b3a67, gold: 0x4cb8e8, red: 0xe0362c, green: 0x2ecc71, white: 0xffffff,
+  navy: 0x1d2440, navy2: 0x2b3a67, gold: 0xffffff, red: 0xe0362c, green: 0x2ecc71, white: 0xffffff,
   grey: 0x6b7490, ice: 0xe8f0fa, wall: 0x3b4662, tree: 0x1f4a35, trunk: 0x5a3a24, snow: 0xf2f5fa,
 };
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, metalness: 0, ...o });
