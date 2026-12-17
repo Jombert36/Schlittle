@@ -1,5 +1,7 @@
 # Schlittle
 
+**Live:** https://schlittle.web.app (Deploy automatisch bei jedem Push auf `main`, siehe DEPLOY.md)
+
 Skeleton-Rennspiel der Wintersportreihe (Schwester von Aufwindle). Vite + Three.js, Vanilla JS.
 
 - `npm install`, `npm run dev` (Vorschau), `npm run build`
