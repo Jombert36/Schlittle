@@ -140,6 +140,24 @@ export function createScene(canvas, T) {
     lineMat.color.lerp(cLine, 0.25); arrowMat.color.copy(lineMat.color);
   }
 
+  // rote Kante oben an den Steilkurven: da kracht man dagegen
+  {
+    const kp = [], ki = [];
+    for (const side of [-1, 1]) {
+      let run = null;
+      for (let r = 0; r < rows; r++) {
+        const i = r * STEP, s2 = i * DS, lim = side > 0 ? T.limR[i] : T.limL[i];
+        const on = T.steep[i] && lim > 1.38;
+        if (!on) { run = null; continue; }
+        const base = kp.length / 3;
+        for (const d of [0.07, 0]) { pointAt(T, s2, side * (lim - d), 0.01, tmp); kp.push(tmp.x, tmp.y, tmp.z); }
+        if (run != null) ki.push(run, run + 1, base, run + 1, base + 1, base);
+        run = base;
+      }
+    }
+    if (kp.length) scene.add(new THREE.Mesh(geo(kp, ki), new THREE.MeshBasicMaterial({ color: C.red, side: THREE.DoubleSide })));
+  }
+
   // Aufsprungzone (gold) auf dem Eis
   {
     const zone = (s0, s1, color, op) => {

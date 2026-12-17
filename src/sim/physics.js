@@ -15,7 +15,7 @@ export const P = {
   AERO_STEER: 0.8, // Lenkkraft in Aero-Haltung
   EXIT: 0.9,    // Nachschwingen am Kurvenausgang
   PHI_PER_G: 0.36,  // rad Wandhöhe pro g Querbeschleunigung
-  WALL_RESERVE: 0.22, // Reserve über der höchsten Stelle der sauberen Fahrt (rad)
+  WALL_RESERVE: 0.36, // Reserve über der höchsten Stelle der sauberen Fahrt (rad)
   TIP_SEV: 105,// km/h + 15·Querschwung: ab hier wird Kippen zum Unfall
 };
 export const LINE_TOL = 0.13; // grüne Zone um die Ideallinie (rad)
@@ -179,7 +179,7 @@ export function computeIdeal(T) {
 // Wandhöhe der Steilkurven: so hoch, wie die saubere Fahrt ohne Aero kommt, plus Reserve.
 // Wer (z. B. mit Aero) deutlich schneller in die Kurve kommt, wird höher gedrückt und kracht über die Kante.
 export function computeCurveLimits(T) {
-  const maxPhi = new Float32Array(T.n);
+  const maxPhi = new Float32Array(T.n), refPhi = new Float32Array(T.n), seen = new Uint8Array(T.n);
   const r = createRider(), inp = { u: 0, step: false, jump: false, aero: false }, ev = [];
   let next = 0;
   for (let k = 0; k < 240 * 120 && r.result == null; k++) {
@@ -189,6 +189,15 @@ export function computeCurveLimits(T) {
     step(r, T, inp, 1 / 240, ev);
     const i = Math.min(T.n - 1, Math.round(r.s / DS));
     maxPhi[i] = Math.max(maxPhi[i], Math.abs(r.phi));
+    refPhi[i] = r.phi; seen[i] = 1;
+  }
+  // sichtbare Ideallinie = saubere Referenzfahrt (geglättet), dort fährt ein guter Fahrer ohne Aero
+  for (let i = 1; i < T.n; i++) if (!seen[i]) refPhi[i] = refPhi[i - 1];
+  const W = 30, sig = 12;
+  for (let i = 0; i < T.n; i++) {
+    let sw = 0, sv = 0;
+    for (let j = Math.max(0, i - W); j <= Math.min(T.n - 1, i + W); j++) { const w = Math.exp(-((j - i) ** 2) / (2 * sig * sig)); sw += w; sv += w * refPhi[j]; }
+    T.idealPhi[i] = sv / sw;
   }
   const L = T.limL.slice(), Rr = T.limR.slice();
   for (let i = 0; i < T.n; i++) if (T.steep[i]) {
