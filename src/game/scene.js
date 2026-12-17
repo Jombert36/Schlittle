@@ -124,7 +124,7 @@ export function createScene(canvas, T) {
         for (let j = 0; j <= NCL; j++) {
           const x = -1 + 2 * j / NCL;
           pointAt(T, s2, p + x * HW, 0.012, tmp); lp.push(tmp.x, tmp.y, tmp.z);
-          lc.push(1, 1, 1, 0.42 * Math.exp(-x * x * 4.5) * (1 - x * x));
+          lc.push(0.18, 0.8, 0.44, 0.42 * Math.exp(-x * x * 4.5) * (1 - x * x));
         }
       }
       for (let r = 0; r < rows - 1; r++) for (let j = 0; j < NCL; j++) { const a2 = r * (NCL + 1) + j, b2 = a2 + NCL + 1; li.push(a2, a2 + 1, b2, a2 + 1, b2 + 1, b2); }
@@ -132,7 +132,7 @@ export function createScene(canvas, T) {
       lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
       lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 4));
       lg.setIndex(li);
-      const lm = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: C.green, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      const lm = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
       lm.frustumCulled = false; scene.add(lm);
       liveLine = { geo: lg, HW, NCL, lo: 0, hi: rows - 1, prof: Array.from({ length: NCL + 1 }, (_, j) => { const x = -1 + 2 * j / NCL; return 0.42 * Math.exp(-x * x * 4.5) * (1 - x * x); }) };
     }
@@ -588,13 +588,18 @@ export function createScene(canvas, T) {
     for (let rr = L.lo; rr <= L.hi; rr++) if (rr < r0 || rr > r1) for (let j = 0; j < W; j++) col[(rr * W + j) * 4 + 3] = 0;
     for (let rr = r0; rr <= r1; rr++) {
       const i = rr * STEP, s2 = i * DS, g = T.grade[i], cosG = 1 / Math.sqrt(1 + g * g);
-      const p = riding ? eqPhi(lineV * lineV * T.kappa[i], P.G * cosG) * af : T.idealPhi[i];
+      let p = riding ? eqPhi(lineV * lineV * T.kappa[i], P.G * cosG) * af : T.idealPhi[i];
+      // nie über der Kante: knapp darunter begrenzen, zu schnell = Linie färbt sich dort rot
+      const lim = (p >= 0 ? T.limR[i] : T.limL[i]) - L.HW - 0.06, over = Math.max(0, Math.abs(p) - lim);
+      if (over > 0) p = Math.sign(p) * lim;
+      const red = Math.min(1, over / 0.12);
+      const cr = 0.18 + (0.88 - 0.18) * red, cg = 0.8 + (0.22 - 0.8) * red, cb = 0.44 + (0.17 - 0.44) * red;
       const d = r ? s2 - r.s : 0, fade = !r ? 1 : d < 0 ? Math.max(0, 1 + d / 12) : Math.max(0, 1 - Math.max(0, d - 90) / 80);
       for (let j = 0; j < W; j++) {
         const x = -1 + 2 * j / L.NCL, k = rr * W + j;
         pointAt(T, s2, p + x * L.HW, 0.012, tmp);
         pos[k * 3] = tmp.x; pos[k * 3 + 1] = tmp.y; pos[k * 3 + 2] = tmp.z;
-        col[k * 4 + 3] = L.prof[j] * fade;
+        col[k * 4] = cr; col[k * 4 + 1] = cg; col[k * 4 + 2] = cb; col[k * 4 + 3] = L.prof[j] * fade;
       }
     }
     L.lo = r0; L.hi = r1;
