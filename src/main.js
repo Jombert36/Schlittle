@@ -23,7 +23,7 @@ const fmt = (t, d = 2) => t.toFixed(d).replace('.', ',');
 const fmtDiff = d => (d < 0 ? '−' : '+') + fmt(Math.abs(d));
 
 // ---------- Speicher (nur lokal im Prototyp) ----------
-const KEY = 'schlittle.runs.v1';
+const KEY = 'schlittle.runs.v2';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
 const save = runs => { try { localStorage.setItem(KEY, JSON.stringify(runs)); } catch { /* egal */ } };
 let runs = load();
@@ -58,7 +58,7 @@ const recordGhost = (() => {
 
 // ---------- Menü + Systeme (wie Aufwindle) ----------
 const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TRACK_ID = 'gletscherle';
+const TRACK_ID = 'gletscherle-2'; // neue ID, wenn sich die Bahn ändert (alte Zeiten gelten nicht)
 const S = { week: weekOf(), board: [], myBest: null, record: null, ownGhost: null, name: (localStorage.getItem('schlittle.name') || '').replace(/^"|"$/g, '') };
 const weekLabel = (w = S.week) => { const a = new Date(w.start), b = new Date(w.end - 864e5), f = d => new Intl.DateTimeFormat('de-AT', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'numeric' }).format(d); return `KW ${w.number} · ${f(a)}–${f(b)}`; };
 // Bahnrekord: global gespeichert, solange keiner existiert fährt der Autopilot die Vorgabe
@@ -300,7 +300,7 @@ function crashRun(why) {
   $('resHead').textContent = 'Unfall · nicht gewertet';
   $('resHead').className = 'rh red';
   $('resTime').textContent = 'DNF';
-  $('resSub').textContent = why === 'abflug' ? `Mit ${fmt(r.v * 3.6, 0)} km/h viel zu schnell für die Kurve, raus über die Bande. Die Sanitäter sind unterwegs.` : why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurvenkante gekracht. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
+  $('resSub').textContent = why === 'abflug' ? `Mit ${fmt(r.v * 3.6, 0)} km/h viel zu schnell für die Kurve, über die Kante raus und ab ins Gelände. Die Sanitäter sind unterwegs.` : why === 'kippen' ? `Mit ${fmt(r.v * 3.6, 0)} km/h über die Kurvenkante gekracht. Die Sanitäter sind unterwegs.` : 'Volle Breitseite in die Bande. Die Sanitäter sind unterwegs.';
   $('resSplits').innerHTML = r.splits.map((t, i) => `<span>${T.splits[i].name}</span><b>${fmt(t)}</b><span></span>`).join('');
   endTimer = 3.2;
 }

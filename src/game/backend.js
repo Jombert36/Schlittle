@@ -39,7 +39,7 @@ async function doInit() {
 }
 
 // ---------- lokal ----------
-const LKEY = 'schlittle.local.v2';
+const LKEY = 'schlittle.local.v3';
 const lload = () => { try { return JSON.parse(localStorage.getItem(LKEY)) || { results: {}, ghosts: {}, records: {} }; } catch { return { results: {}, ghosts: {}, records: {} }; } };
 const lsave = (d) => { try { localStorage.setItem(LKEY, JSON.stringify(d)); } catch { /* voll */ } };
 

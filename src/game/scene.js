@@ -121,7 +121,7 @@ export function createScene(canvas, T) {
       for (const d of [-0.03, 0.03]) { pointAt(T, s2, p + d, 0.012, tmp); lp.push(tmp.x, tmp.y, tmp.z); }
     }
     for (let r = 0; r < rows - 1; r++) { const a2 = r * 2; li.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
-    scene.add(new THREE.Mesh(geo(lp, li), new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.75, side: THREE.DoubleSide })));
+    scene.add(new THREE.Mesh(geo(lp, li), new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false })));
     // dezente Pfeile in der Mitte
     const cp = [], ci = [];
     const P3 = (s2, off) => { pointAt(T, s2, ip(s2) + off, 0.016, tmp); return [tmp.x, tmp.y, tmp.z]; };
@@ -307,9 +307,15 @@ export function createScene(canvas, T) {
   };
   {
     const house = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.BoxGeometry(9, 5, 6), mat(C.navy)); b.position.set(0, 2.2, 4.5); b.castShadow = true; house.add(b);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.6, 6.1), mat(C.gold)); stripe.position.set(0, 3.7, 4.5); house.add(stripe);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 7), mat(C.red)); roof.position.set(0, 4.9, 4.5); house.add(roof);
+    // Starthaus als offene Halle: der Fahrer startet unterm Dach, die Kamera steht dahinter
+    for (const sd of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5, 8), mat(C.navy)); w.position.set(sd * 4.5, 2.2, 4); w.castShadow = true; house.add(w);
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.6, 8.05), mat(C.gold)); st.position.set(sd * 4.5, 3.7, 4); house.add(st);
+    }
+    const back = new THREE.Mesh(new THREE.BoxGeometry(9.5, 5, 0.5), mat(C.navy)); back.position.set(0, 2.2, 8); house.add(back);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 8.6), mat(C.red)); roof.position.set(0, 4.9, 4); house.add(roof);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.3, 8), mat(0xc9d3e2)); floor.position.set(0, -0.12, 4); floor.receiveShadow = true; house.add(floor);
+    const ice = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.05, 8), mat(C.ice)); ice.position.set(0, 0.04, 4); house.add(ice);
     scene.add(place(house, 0, 0));
     // Lichtschranke Start
     for (const sd of [-1, 1]) {
@@ -387,7 +393,14 @@ export function createScene(canvas, T) {
   const torso = new THREE.Group(); torso.position.set(0, 0.9, 0); torso.rotation.x = -1.1; runner.add(torso);
   box(0.4, 0.68, 0.24, C.navy, 0, 0.34, 0, torso);
   const h2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), mat(C.red)); h2.position.set(0, 0.82, 0); torso.add(h2);
-  box(0.1, 0.6, 0.1, C.navy2, 0.25, 0.4, -0.25, torso).rotation.x = -0.6;
+  // Arme: beide Hände am Schlittengriff (Koordinaten im Läufer-System)
+  for (const [sx, gz] of [[-0.12, -0.6], [0.12, -0.42]]) {
+    const a = new THREE.Vector3(sx, 1.15, -0.5), b2 = new THREE.Vector3(0.27, 0.16, gz), d = b2.clone().sub(a);
+    const arm = box(0.1, d.length(), 0.1, C.navy2, 0, 0, 0, runner);
+    arm.position.copy(a).add(b2).multiplyScalar(0.5);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    box(0.09, 0.07, 0.11, 0x111318, b2.x, b2.y + 0.02, b2.z, runner);
+  }
   scene.add(rider);
 
   // ---------- Schneeflocken um die Kamera (Tempo-Hinweis) ----------
@@ -501,6 +514,16 @@ export function createScene(canvas, T) {
 
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M4 = new THREE.Matrix4(), q = new THREE.Quaternion();
   let tumble = 0, tipRoll = 0, lastBloodS = -1, aeroCam = 0;
+  // Abflug: über die Kurvenkante raus, ballistisch durch die Luft ins Gelände
+  let fly = null;
+  const flyPos = new THREE.Vector3(), flyVel = new THREE.Vector3(), flyCam = new THREE.Vector3();
+  const splatMat = new THREE.MeshBasicMaterial({ color: 0x9e1010, transparent: true, opacity: 0.85, depthWrite: false });
+  const splats = [];
+  function splat(x, y, z, size) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(size, 10), splatMat);
+    m.rotation.x = -Math.PI / 2; m.scale.y = 1 + rand() * 1.5; m.rotation.z = rand() * 6;
+    m.position.set(x, y + 0.06, z); scene.add(m); splats.push(m);
+  }
 
   function update(r, dt, mode, time) {
     if (mode === 'menu') {
@@ -534,7 +557,7 @@ export function createScene(canvas, T) {
     if (r.state === 'tipped') { tipRoll = Math.min(1, tipRoll + dt * 5); }
     else tipRoll = Math.max(0, tipRoll - dt * 3);
     body.rotation.z = -Math.sign(r.phi || 1) * tipRoll * 1.9;
-    if (r.state === 'crash') {
+    if (r.state === 'crash' && r.crashWhy !== 'abflug') {
       tumble += dt * Math.max(0, r.v) * 0.45;
       body.rotation.set(Math.sin(tumble * 0.7) * 0.6, tumble * 0.4, tumble);
       body.position.y = 0.25 + Math.abs(Math.sin(tumble * 1.3)) * 0.3;
@@ -545,19 +568,50 @@ export function createScene(canvas, T) {
     } else { tumble = 0; lastBloodS = -1; }
 
     // Kamera hinter dem Fahrer
-    const back = pushing ? 5.5 : 4.0;
+    const back = pushing ? 6.5 : 4.0;
     const Sb = sample(T, r.s - back);
     const camPhi = r.phi * 0.22;
     aeroCam += ((r.aero ? 1 : 0) - aeroCam) * Math.min(1, dt * 5);
-    pointAt(T, r.s - back, camPhi, pushing ? 2.2 : 1.3 - aeroCam * 0.3, tmp);
+    const cs = r.s - back, deficit = Math.max(0, -cs); // am Start steht die Kamera hinten im Starthaus
+    pointAt(T, Math.max(0, cs), camPhi, pushing ? 2.4 : 1.3 - aeroCam * 0.3, tmp);
+    if (deficit) { const S0 = sample(T, 0); tmp.x -= S0.fx * deficit; tmp.y -= S0.fy * deficit; tmp.z -= S0.fz * deficit; }
     const shake = pushing ? 0 : Math.min(0.06, r.v * r.v * 0.00004);
     const px = tmp.x + (Math.random() - 0.5) * shake, py = tmp.y + 0.35 + (Math.random() - 0.5) * shake, pz = tmp.z + (Math.random() - 0.5) * shake;
     const fov = 70 + Math.min(20, r.v * 0.5) + aeroCam * 6;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
-    pointAt(T, r.s + 10, r.phi * 0.55, 0.3, tmp);
+    pointAt(T, r.s + (pushing ? 6 : 10), r.phi * 0.55, pushing ? 0.1 : 0.3, tmp);
     const roll = r.phi * 0.38;
     const k = r.state === 'crash' ? 1 - Math.exp(-dt * 2) : 1 - Math.exp(-dt * 30);
     setCam(px, py, pz, tmp.x, tmp.y, tmp.z, -Sb.rx * Math.sin(roll), Math.cos(roll), -Sb.rz * Math.sin(roll), k);
+    if (r.state === 'crash' && r.crashWhy === 'abflug') {
+      if (!fly) {
+        const Sc = sample(T, r.crashS), side = r.crashSide || 1;
+        pointAt(T, r.crashS, side * (Math.abs(r.crashPhi || 1.6) + 0.1), 0.3, flyPos);
+        const v0 = r.crashV || 30;
+        // vorwärts + nach außen (seitlich weg von der Bahnmitte) + etwas hoch
+        flyVel.set(Sc.fx * v0 * 0.85 + Sc.rx * side * v0 * 0.3, 4 + v0 * 0.08, Sc.fz * v0 * 0.85 + Sc.rz * side * v0 * 0.3);
+        pointAt(T, r.crashS - 9, 0, 4.5, flyCam);
+        fly = { spin: 0, bounces: 0, rest: false };
+      }
+      if (!fly.rest) {
+        flyVel.y -= 9.81 * dt;
+        flyPos.addScaledVector(flyVel, dt);
+        fly.spin += dt * (2 + flyVel.length() * 0.25);
+        const gh = groundInfo(flyPos.x, flyPos.z).h;
+        if (flyPos.y < gh + 0.25) {
+          flyPos.y = gh + 0.25;
+          if (fly.bounces < 6 && flyVel.length() > 2.5) splat(flyPos.x, gh, flyPos.z, 0.4 + rand() * 0.5);
+          flyVel.y = Math.abs(flyVel.y) * 0.32; flyVel.x *= 0.55; flyVel.z *= 0.55; fly.bounces++;
+          if (flyVel.length() < 1.2) fly.rest = true;
+        }
+      }
+      runner.visible = false; prone.visible = true;
+      rider.position.copy(flyPos);
+      rider.rotation.set(fly.spin * 0.9, fly.spin * 0.4, fly.spin * 1.3);
+      body.rotation.set(0, 0, 0); body.position.set(0, 0, 0);
+      // Kamera bleibt an der Kurve stehen und schaut hinterher
+      setCam(flyCam.x, flyCam.y, flyCam.z, flyPos.x, flyPos.y, flyPos.z, 0, 1, 0, 1 - Math.exp(-dt * 3));
+    } else fly = null;
     followShadow(rider.position.x, rider.position.y, rider.position.z);
     updateFlakes(dt);
     spV = r.v;
@@ -569,7 +623,7 @@ export function createScene(canvas, T) {
     sun.target.position.set(x, y, z);
     sun.position.set(x + sunDir.x * 80, y + sunDir.y * 80, z + sunDir.z * 80);
   }
-  function reset() { clearBlood(); camInit = false; tumble = 0; tipRoll = 0; }
+  function reset() { clearBlood(); camInit = false; tumble = 0; tipRoll = 0; fly = null; for (const m of splats) { scene.remove(m); m.geometry.dispose(); } splats.length = 0; }
 
   function resize() {
     const w = innerWidth, h = innerHeight;

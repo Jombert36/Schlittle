@@ -175,3 +175,4 @@ button { font: inherit; cursor: pointer; }
 .tro em { display: block; font-style: normal; font-size: 12px; color: var(--gold); margin-top: 2px; }
 #toast .ti { font-size: 26px; margin-right: 8px; } #toast small { display: block; font-size: 13px; color: rgba(29,36,64,.8); }
 .pbody #trophyGrid { padding: 4px 0 10px; }
+#rhythm { bottom: auto; top: 30%; }

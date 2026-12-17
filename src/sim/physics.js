@@ -11,12 +11,13 @@ export const P = {
   KU: 0.25,     // Lenken kostet etwas
   STEER: 3.2,   // Lenkkraft (rad/s²)
   DAMP: 0.7,
-  AERO_KD: 0.4, // Luftwiderstand in Aero-Haltung
+  AERO_KD: 0.5, // Luftwiderstand in Aero-Haltung
   AERO_STEER: 0.6, // Lenkkraft in Aero-Haltung
+  TIP_IMP: 2.2,    // ab diesem Bandeneinschlag (rad/s) kippt man um
   AERO_EQ: 1.3,    // in Aero-Haltung drückt's dich in der Kurve so viel höher
   EXIT: 0.9,    // Nachschwingen am Kurvenausgang
   PHI_PER_G: 0.36,  // rad Wandhöhe pro g Querbeschleunigung
-  WALL_RESERVE: 0.36, // Reserve über der höchsten Stelle der sauberen Fahrt (rad)
+  WALL_RESERVE: 0.30, // Reserve über der höchsten Stelle der sauberen Fahrt (rad)
   TIP_SEV: 105,// km/h + 15·Querschwung: ab hier wird Kippen zum Unfall
 };
 export const LINE_TOL = 0.13; // grüne Zone um die Ideallinie (rad)
@@ -48,7 +49,8 @@ function timing(r, T, ev) {
 }
 
 function crash(r, ev, why) {
-  r.state = 'crash'; r.timing = false; r.crashS = r.s; ev.push({ type: 'crash', why });
+  r.state = 'crash'; r.timing = false; r.crashS = r.s; r.crashWhy = why; r.crashV = r.v; r.crashPhi = r.phi; r.crashSide = r.phi >= 0 ? 1 : -1;
+  ev.push({ type: 'crash', why, v: r.v });
 }
 
 export function step(r, T, inp, dt, ev) {
@@ -123,13 +125,9 @@ export function step(r, T, inp, dt, ev) {
   const side = r.phi >= 0 ? 1 : -1;
   const lim = side > 0 ? S.limR : S.limL;
   if (lim > 1.38) {
-    // hohe Außenwand: wer drüber hinaus will, kippt
+    // hohe Außenwand mit Kante: wer drüber kommt, fliegt aus der Kurve raus
     r.touch = false;
-    if (Math.abs(r.phi) > lim + 0.08 || N < -2) {
-      if (v * 3.6 + 15 * Math.abs(r.dphi) > P.TIP_SEV) { crash(r, ev, 'kippen'); }
-      else { r.state = 'tipped'; r.tipT = 2.4; r.tips++; ev.push({ type: 'tip', v, d: r.dphi }); }
-      r.dphi = 0;
-    }
+    if (Math.abs(r.phi) > lim + 0.08 || N < -2) { crash(r, ev, 'abflug'); r.dphi = 0; }
   } else {
     const wl = lim - 0.2;
     if (Math.abs(r.phi) > wl) {
@@ -140,7 +138,8 @@ export function step(r, T, inp, dt, ev) {
         r.bande++;
         r.v *= 1 - 0.01 - 0.012 * Math.min(imp, 3);
         ev.push({ type: 'bande', imp });
-        if (imp > 2.8 && v > 25) crash(r, ev, 'bande');
+        // harter Einschlag in die niedrige Bande (z. B. Innenbande nach der Kurve): umkippen
+        if (imp > P.TIP_IMP) { r.state = 'tipped'; r.tipT = 2.4; r.tips++; r.dphi = 0; ev.push({ type: 'tip', v, d: imp }); }
       }
       a -= 1.5;
       r.touch = true;
