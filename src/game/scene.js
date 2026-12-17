@@ -314,9 +314,40 @@ export function createScene(canvas, T) {
     }
     const back = new THREE.Mesh(new THREE.BoxGeometry(9.5, 5, 0.5), mat(C.navy)); back.position.set(0, 2.2, 8); house.add(back);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 8.6), mat(C.red)); roof.position.set(0, 4.9, 4); house.add(roof);
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.3, 8), mat(0xc9d3e2)); floor.position.set(0, -0.12, 4); floor.receiveShadow = true; house.add(floor);
-    const ice = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.05, 8), mat(C.ice)); ice.position.set(0, 0.04, 4); house.add(ice);
+    // Eiskanal läuft nahtlos in die Halle hinein: Querschnitt vom Bahnanfang 8 m nach hinten verlängert
+    {
+      const S0 = sample(T, 0), a0 = -T.limL[0], a1 = T.limR[0], ND = 8;
+      const back = (x, y, z, d) => [x - S0.fx * d, y - S0.fy * d, z - S0.fz * d];
+      const ice = new THREE.Color(C.ice), deep = new THREE.Color(0xc9d9ee), wallC = new THREE.Color(C.wall), wallF = new THREE.Color(0x2c3550);
+      const pos = [], col = [], idx = [];
+      const prof = [];
+      for (let j = 0; j <= NJ; j++) { const phi = a0 + (a1 - a0) * j / NJ; pointAt(T, 0, phi, 0, tmp); prof.push([tmp.x, tmp.y, tmp.z, ice.clone().lerp(deep, Math.min(1, Math.abs(phi) / 1.6) * 0.8)]); }
+      for (const side of [-1, 1]) { // Krone + Außenwand
+        pointAt(T, 0, side > 0 ? a1 : a0, 0, tmp);
+        const ox = T.rx[0] * side * 0.5, oz = T.rz[0] * side * 0.5;
+        const ext = [[tmp.x + ox, tmp.y + 0.05, tmp.z + oz, wallC], [tmp.x + ox, T.py[0] - 2.4, tmp.z + oz, wallF]];
+        if (side < 0) prof.unshift(...ext.reverse()); else prof.push(...ext);
+      }
+      const W = prof.length;
+      for (let d = 0; d <= ND; d++) for (const q of prof) { pos.push(...back(q[0], q[1], q[2], d)); col.push(q[3].r, q[3].g, q[3].b); }
+      for (let d = 0; d < ND; d++) for (let j = 0; j < W - 1; j++) { const a = d * W + j, b = a + W; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      const m = new THREE.Mesh(geo(pos, idx, col), mat(0xffffff, { vertexColors: true, roughness: 0.35, side: THREE.DoubleSide }));
+      m.receiveShadow = true; scene.add(m);
+      // Hallenboden auf Höhe der Wandkrone
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(9, 0.3, 8), mat(0xc9d3e2)); fl.receiveShadow = true;
+      pointAt(T, 0, a1, 0, tmp);
+      house.userData.floorY = tmp.y; house.userData.floor = fl;
+    }
     scene.add(place(house, 0, 0));
+    { // Boden links und rechts vom Kanal, oben bündig mit der Wandkrone
+      const fl = house.userData.floor, S0 = sample(T, 0);
+      for (const sd of [-1, 1]) {
+        const f = fl.clone(); f.scale.x = 0.33;
+        pointAt(T, 0, 0, 0, tmp);
+        f.position.set(tmp.x + S0.rx * sd * 3.2 - S0.fx * 4, house.userData.floorY - 0.1, tmp.z + S0.rz * sd * 3.2 - S0.fz * 4);
+        f.rotation.y = house.rotation.y; scene.add(f);
+      }
+    }
     // Lichtschranke Start
     for (const sd of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.4, 0.2), mat(C.red));

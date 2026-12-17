@@ -14,6 +14,7 @@ export const P = {
   AERO_KD: 0.5, // Luftwiderstand in Aero-Haltung
   AERO_STEER: 0.6, // Lenkkraft in Aero-Haltung
   TIP_IMP: 2.2,    // ab diesem Bandeneinschlag (rad/s) kippt man um
+  AERO_LAG: 0.45, // Zeitkonstante Kopf runter/hoch (s)
   AERO_EQ: 1.3,    // in Aero-Haltung drückt's dich in der Kurve so viel höher
   EXIT: 0.9,    // Nachschwingen am Kurvenausgang
   PHI_PER_G: 0.36,  // rad Wandhöhe pro g Querbeschleunigung
@@ -32,7 +33,7 @@ export function idealInterval(v) { return Math.max(0.24, 0.55 - v * 0.03); }
 export function createRider() {
   return {
     s: 0, v: 0, phi: 0, dphi: 0, u: 0, state: 'ready', age: 0, t: 0, timing: false,
-    aero: false, scrub: 0, runT: 0, trace: [], aeroT: 0, warnAero: false, result: null, splits: [], splitIdx: 0, bande: 0, touch: false, tipT: 0, tips: 0,
+    aero: false, aeroK: 0, scrub: 0, runT: 0, trace: [], aeroT: 0, warnAero: false, result: null, splits: [], splitIdx: 0, bande: 0, touch: false, tipT: 0, tips: 0,
     lastStep: -1, steps: 0, stepQ: 0, jumpQ: 0, phiEq: 0, crashS: 0,
   };
 }
@@ -88,10 +89,13 @@ export function step(r, T, inp, dt, ev) {
   }
 
   const v = r.v, cen = v * v * S.kappa;
-  r.phiEq = eqPhi(cen, G * cosG) * (inp.aero && r.state === 'ride' ? P.AERO_EQ : 1); // flach liegend drückt's dich höher
+  // Kopf runter/hoch wirkt nicht sofort: Körper braucht ~0,4 s zum Umlegen
+  r.aeroK += ((inp.aero && r.state === 'ride' ? 1 : 0) - r.aeroK) * Math.min(1, dt / P.AERO_LAG);
+  const ak = r.aeroK;
+  r.phiEq = eqPhi(cen, G * cosG) * (1 + (P.AERO_EQ - 1) * ak); // flach liegend drückt's dich höher
 
   if (r.state === 'tipped' || r.state === 'crash' || r.state === 'finish') {
-    r.aero = false; r.scrub = 0;
+    r.aero = false; r.aeroK = 0; r.scrub = 0;
     const k = Math.min(1, dt * (r.state === 'crash' ? 0.8 : 1.6));
     r.phi += (r.phiEq * 0.6 - r.phi) * k; r.dphi = 0;
     const brake = r.state === 'tipped' ? 5 : r.state === 'crash' ? 7 : 5;
@@ -114,13 +118,13 @@ export function step(r, T, inp, dt, ev) {
   r.warnAero = false;
 
   const exitKick = S.kappa * S.dk < 0 ? P.EXIT * v * v * S.dk : 0; // Kurvenausgang schlägt zur Gegenseite
-  const dd = -(G * cosG / R) * (r.phi - r.phiEq) - P.DAMP * r.dphi + P.STEER * (r.aero ? P.AERO_STEER : 1) * u + S.bump + exitKick;
+  const dd = -(G * cosG / R) * (r.phi - r.phiEq) - P.DAMP * r.dphi + P.STEER * (1 + (P.AERO_STEER - 1) * ak) * u + S.bump + exitKick;
   r.dphi += dd * dt;
   r.phi += r.dphi * dt;
   const N = cen * Math.sin(r.phi) + G * cosG * Math.cos(r.phi) + R * r.dphi * r.dphi;
   const dev = r.phi - r.phiEq;
   r.scrub = v * dev * dev;
-  let a = G * sinG - P.KD * (r.aero ? P.AERO_KD : 1) * v * v - P.MU * Math.max(N, 0) - P.KS * v * dev * dev - P.KW * v * r.dphi * r.dphi - P.KU * Math.abs(u);
+  let a = G * sinG - P.KD * (1 + (P.AERO_KD - 1) * ak) * v * v - P.MU * Math.max(N, 0) - P.KS * v * dev * dev - P.KW * v * r.dphi * r.dphi - P.KU * Math.abs(u);
 
   const side = r.phi >= 0 ? 1 : -1;
   const lim = side > 0 ? S.limR : S.limL;
