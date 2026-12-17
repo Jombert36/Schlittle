@@ -99,3 +99,14 @@ button { font: inherit; cursor: pointer; }
 
 #ghostInfo { position: fixed; left: 14px; bottom: 30px; z-index: 3; background: rgba(29,36,64,.85); padding: 6px 14px; border-radius: 9px; font-weight: 600; font-size: 15px; display: flex; gap: 8px; align-items: center; }
 .gk { width: 12px; height: 12px; border-radius: 50%; display: inline-block; } .gk.own { margin-left: 10px; background: #9fd0ff; } .gk.rec { background: var(--gold); }
+
+.tr.aero { background: var(--gold); } .tr.aero .unit { color: var(--navy); } .tr.aero .val { color: var(--navy); }
+#streaks { position: fixed; inset: -10%; pointer-events: none; z-index: 2; opacity: 0; transition: opacity .25s;
+  background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255,255,255,.22) 0deg .6deg, transparent .6deg 7deg);
+  -webkit-mask: radial-gradient(circle at 50% 45%, transparent 28%, #000 70%); mask: radial-gradient(circle at 50% 45%, transparent 28%, #000 70%);
+  animation: streak .35s linear infinite; }
+#streaks.on { opacity: 1; }
+@keyframes streak { from { transform: scale(1) rotate(0deg); } to { transform: scale(1.06) rotate(1.5deg); } }
+@media (prefers-reduced-motion: reduce) { #streaks { animation: none; } }
+#banner.warn { animation: blink .3s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .55; } }

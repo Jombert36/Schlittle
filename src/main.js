@@ -86,6 +86,7 @@ $('touchHint').hidden = !coarseOnly;
 
 // ---------- Spielzustand ----------
 let mode = 'menu', r = null, ev = [], keys = {}, inp = { u: 0, step: false, jump: false }, endTimer = 0, promptT = 0, rideT = 0;
+let beatNext = 0, beatLast = -1;
 let bannerT = 0, splitT = 0, rqT = 0, liveIdx = 0, refRun = null, curRec = [];
 const arcPt = a => `${(90 * Math.sin(a)).toFixed(1)} ${(90 * Math.cos(a)).toFixed(1)}`;
 const arc = (a0, a1) => `M ${arcPt(a0)} A 90 90 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${arcPt(a1)}`;
@@ -95,7 +96,7 @@ function startRun() {
   r = createRider(); ev = []; inp = { u: 0, step: false, jump: false };
   view.reset(); mode = 'run'; endTimer = 0; rideT = 0;
   $('menu').hidden = true; $('result').hidden = true; $('hud').hidden = false;
-  $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; refRun = best(); curRec = []; view.hideGhosts();
+  $('split').hidden = true; $('banner').hidden = true; $('live').hidden = true; liveIdx = 0; beatNext = 1e9; beatLast = -1; refRun = best(); curRec = []; view.hideGhosts();
   const own = refRun?.rec ? refRun : null;
   $('ghostInfo').innerHTML = `<span class="gk rec"></span>Bahnrekord ${fmt(recordGhost.t)}` + (own ? `<span class="gk own"></span>Deine Bestzeit ${fmt(own.t)}` : '');
   if (params.get('s')) { r.s = +params.get('s'); r.state = 'ride'; r.v = 32; r.timing = true; r.splitIdx = T.splits.filter(x => x.s < r.s).length; r.splits = T.splits.slice(0, r.splitIdx).map(() => 0); } // Testhilfe
@@ -173,7 +174,7 @@ function handleEvents() {
         break;
       case 'split': showSplit(e.idx, e.t); break;
       case 'bande': audio.bande(e.imp); flash('#e0362c'); break;
-      case 'tip': audio.tip(); flash('#e0362c'); banner('Gekippt!', '', 2.2); break;
+      case 'tip': audio.tip(); flash('#e0362c'); banner(e.aero ? 'Mit Kopf unten gekippt!' : 'Gekippt!', '', 2.2); break;
       case 'recover': break;
       case 'crash': crashRun(e.why); break;
       case 'finish': finishRun(); break;
@@ -223,9 +224,9 @@ function updateHud(dt) {
   let txt = '', hot = false;
   if (r.state === 'ready') txt = '<kbd>Leertaste</kbd> im Takt drücken – anschieben!';
   else if (r.state === 'push') {
-    if (r.s < JUMP_MIN) txt = 'Im Takt bleiben: drücken, wenn der Ring trifft';
-    else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen!' : '<kbd>↓</kbd> Aufspringen ab Gelb – je später, desto besser'; }
-  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · Gold-Ghost = Bahnrekord, Blau = deine Bestzeit' : '<kbd>↑</kbd> halten = Aero-Haltung: schneller, aber weniger Lenkung';
+    if (r.s < JUMP_MIN) txt = 'Im Takt: drücken, wenn der Ring trifft (Tick = jetzt)';
+    else { hot = r.s >= JUMP_IDEAL; txt = hot ? 'Jetzt <kbd>↓</kbd> aufspringen! (goldene Zone)' : '<kbd>↓</kbd> Aufspringen in der goldenen Zone'; }
+  } else if (r.state === 'ride' && rideT < 5) txt = rideT < 2 ? '<kbd>←</kbd> <kbd>→</kbd> lenken · grüne Linie = Ideallinie · Gold = Rekord-Ghost' : '<kbd>↑</kbd> = Aero: viel schneller auf Geraden – in Steilkurven kippst du!';
   pr.hidden = !txt; if (txt && pr.innerHTML !== txt) pr.innerHTML = txt; pr.classList.toggle('hot', hot);
   rh.hidden = !(r.state === 'push' || r.state === 'ready');
   if (r.state === 'push') {
@@ -292,8 +293,13 @@ function frame(now) {
     updateHud(dt);
     if (endTimer > 0 && (endTimer -= dt) <= 0) $('result').hidden = false;
     const crowd = Math.max(0, 1 - Math.min(Math.abs(r.s - 20), Math.abs(r.s - T.finishS + 30)) / 70);
-    audio.update(r.v, r.state !== 'ready' && r.state !== 'push' && r.v > 0.5, crowd, dt, r.state === 'ride' ? Math.min(1, Math.max(0, (r.scrub - 1.5) / 6)) : 0);
+    audio.update(r.v * (r.aero ? 1.35 : 1), r.state !== 'ready' && r.state !== 'push' && r.v > 0.5, crowd, dt, r.state === 'ride' ? Math.min(1, Math.max(0, (r.scrub - 1.5) / 6)) : 0);
     $('aeroChip').classList.toggle('on', r.aero);
+    document.querySelector('.tr').classList.toggle('aero', !!r.aero);
+    $('streaks').classList.toggle('on', !!r.aero && r.v > 15);
+    if (r.warnAero) { if ($('banner').hidden || bannerT < 0.2) banner('Kopf hoch! Steilkurve', 'gold warn', 0.3); }
+    if (r.state === 'push' && r.age >= beatNext) { beatNext = r.lastStep + idealInterval(r.v); if (r.age - r.lastStep > 0.05) { audio.tick(); beatNext = 1e9; } }
+    if (r.state === 'push' && beatNext === 1e9 && r.lastStep > beatLast) { beatLast = r.lastStep; beatNext = r.lastStep + idealInterval(r.v); }
   } else audio.update(0, false, 0, dt);
   view.update(r, dt, mode, time);
   view.render();

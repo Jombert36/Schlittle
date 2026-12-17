@@ -35,7 +35,7 @@ export function buildTrack() {
   }
   const n = kap.length;
   const T = {
-    n, length: (n - 1) * DS, finishS, startBeam: 15,
+    n, length: (n - 1) * DS, finishS, startBeam: 0, steep: new Uint8Array(n),
     kappa: Float32Array.from(kap),
     px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
     fx: new Float32Array(n), fy: new Float32Array(n), fz: new Float32Array(n),
@@ -48,7 +48,7 @@ export function buildTrack() {
     if (s < 45) return 0.035;
     if (s > finishS) return -0.17;
     if (s > finishS - 70) return 0.03;
-    return 0.15 + 0.03 * Math.sin(s / 70) + 0.015 * Math.sin(s / 23 + 1);
+    return 0.19 + 0.03 * Math.sin(s / 70) + 0.015 * Math.sin(s / 23 + 1);
   };
   let th = 0, x = 0, y = 0, z = 0;
   for (let i = 0; i < n; i++) {
@@ -68,6 +68,7 @@ export function buildTrack() {
   for (let i = 0; i < n; i++) {
     let km = 0;
     for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) if (Math.abs(kap[j]) > Math.abs(km)) km = kap[j];
+    T.steep[i] = Math.abs(km) >= 1 / 31 ? 1 : 0;
     const c = Math.min(1, Math.abs(km) * 38);
     const outer = (56 + c * 54) * DEG, inner = (56 - c * 14) * DEG;
     T.limR[i] = km > 0 ? outer : (km < 0 ? inner : 56 * DEG);
@@ -85,7 +86,7 @@ export function buildTrack() {
   // Unebenheiten (deterministisch), vor allem auf Geraden
   for (let i = 0; i < n; i++) {
     const s = i * DS, straight = 1 - Math.min(1, Math.abs(kap[i]) * 40);
-    T.bump[i] = 1.7 * (0.9 * Math.sin(s / 7.3 + 1.7) + 0.7 * Math.sin(s / 3.1 + 0.4) + 0.8 * Math.sin(s / 13.7 + 2.9)) * (0.35 + 0.65 * straight) * (s > 45 && s < finishS ? 1 : 0);
+    T.bump[i] = 0 * (0.9 * Math.sin(s / 7.3 + 1.7) + 0.7 * Math.sin(s / 3.1 + 0.4) + 0.8 * Math.sin(s / 13.7 + 2.9)) * (0.35 + 0.65 * straight) * (s > 45 && s < finishS ? 1 : 0);
   }
   const L = finishS;
   T.splits = [

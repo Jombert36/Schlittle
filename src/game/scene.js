@@ -114,7 +114,14 @@ export function createScene(canvas, T) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     g.setIndex(idx);
-    // Ideallinie ausgeblendet (Jomb: lieber Ghosts)
+    // dünne Ideallinie (Jomb: die dünne Variante)
+    const lp = [], li = [];
+    for (let r = 0; r < rows; r++) {
+      const i = r * STEP, s2 = i * DS, p = T.idealPhi[i];
+      for (const d of [-0.03, 0.03]) { pointAt(T, s2, p + d, 0.012, tmp); lp.push(tmp.x, tmp.y, tmp.z); }
+    }
+    for (let r = 0; r < rows - 1; r++) { const a2 = r * 2; li.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
+    scene.add(new THREE.Mesh(geo(lp, li), new THREE.MeshBasicMaterial({ color: C.green, transparent: true, opacity: 0.75, side: THREE.DoubleSide })));
     // dezente Pfeile in der Mitte
     const cp = [], ci = [];
     const P3 = (s2, off) => { pointAt(T, s2, ip(s2) + off, 0.016, tmp); return [tmp.x, tmp.y, tmp.z]; };
@@ -131,6 +138,20 @@ export function createScene(canvas, T) {
     const t = Math.min(1, Math.max(0, Math.abs(dev) - 0.06) / 0.45);
     if (t < 0.5) cLine.copy(cGood).lerp(cMid, t * 2); else cLine.copy(cMid).lerp(cBad, (t - 0.5) * 2);
     lineMat.color.lerp(cLine, 0.25); arrowMat.color.copy(lineMat.color);
+  }
+
+  // Aufsprungzone (gold) auf dem Eis
+  {
+    const zone = (s0, s1, color, op) => {
+      const zp = [], zi = [];
+      const n = Math.max(1, Math.round(s1 - s0));
+      for (let k = 0; k <= n; k++) for (const ph of [-0.7, 0.7]) { pointAt(T, s0 + (s1 - s0) * k / n, ph, 0.012, tmp); zp.push(tmp.x, tmp.y, tmp.z); }
+      for (let k = 0; k < n; k++) { const a2 = k * 2; zi.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2); }
+      scene.add(new THREE.Mesh(geo(zp, zi), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false })));
+    };
+    zone(18, 30, C.gold, 0.18);
+    zone(30, 40, C.gold, 0.55);
+    zone(40, 40.4, C.red, 0.9);
   }
 
   // ---------- Gelände ----------
@@ -476,7 +497,6 @@ export function createScene(canvas, T) {
     }
     rider.visible = true;
     const S = sample(T, r.s);
-    setLineColor(r.state === 'ride' ? r.phi - S.idealPhi : 0);
     const c = Math.cos(r.phi), si = Math.sin(r.phi);
     pointAt(T, r.s, r.phi, 0, tmp);
     // Basis: X seitlich auf der Oberfläche, Y Normale (zur Kanalmitte), Z nach hinten

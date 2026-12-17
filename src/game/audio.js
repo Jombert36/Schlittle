@@ -61,6 +61,7 @@ export function createAudio() {
     bande(imp) { const p = Math.min(1, 0.25 + imp * 0.2); burst(320, 'lowpass', p, 0.25); tone(70, 'sine', p * 0.6, 0.2); burst(3500, 'highpass', p * 0.2, 0.12); },
     tip() { burst(400, 'lowpass', 0.6, 0.6); burst(2500, 'bandpass', 0.3, 0.9, 0.7); },
     crash() { burst(200, 'lowpass', 0.9, 0.9); tone(55, 'sine', 0.7, 0.6); burst(2000, 'bandpass', 0.5, 1.2, 0.5); setTimeout(() => burst(260, 'lowpass', 0.6, 0.5), 260); },
+    tick() { tone(1760, 'square', 0.05, 0.04); },
     cowbell() {
       const f = 520 + Math.random() * 140;
       tone(f, 'square', 0.025, 0.35); tone(f * 1.48, 'square', 0.018, 0.25);
