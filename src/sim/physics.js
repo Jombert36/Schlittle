@@ -12,7 +12,8 @@ export const P = {
   STEER: 3.2,   // Lenkkraft (rad/s²)
   DAMP: 0.7,
   AERO_KD: 0.4, // Luftwiderstand in Aero-Haltung
-  AERO_STEER: 0.8, // Lenkkraft in Aero-Haltung
+  AERO_STEER: 0.6, // Lenkkraft in Aero-Haltung
+  AERO_EQ: 1.3,    // in Aero-Haltung drückt's dich in der Kurve so viel höher
   EXIT: 0.9,    // Nachschwingen am Kurvenausgang
   PHI_PER_G: 0.36,  // rad Wandhöhe pro g Querbeschleunigung
   WALL_RESERVE: 0.36, // Reserve über der höchsten Stelle der sauberen Fahrt (rad)
@@ -85,7 +86,7 @@ export function step(r, T, inp, dt, ev) {
   }
 
   const v = r.v, cen = v * v * S.kappa;
-  r.phiEq = eqPhi(cen, G * cosG);
+  r.phiEq = eqPhi(cen, G * cosG) * (inp.aero && r.state === 'ride' ? P.AERO_EQ : 1); // flach liegend drückt's dich höher
 
   if (r.state === 'tipped' || r.state === 'crash' || r.state === 'finish') {
     r.aero = false; r.scrub = 0;
@@ -200,7 +201,7 @@ export function computeCurveLimits(T) {
     T.idealPhi[i] = sv / sw;
   }
   const L = T.limL.slice(), Rr = T.limR.slice();
-  for (let i = 0; i < T.n; i++) if (T.steep[i]) {
+  for (let i = 0; i < T.n; i++) if (T.curve[i]) {
     let m = 0;
     for (let j = Math.max(0, i - 40); j <= Math.min(T.n - 1, i + 40); j++) m = Math.max(m, maxPhi[j]);
     const wall = Math.max(1.45, m + P.WALL_RESERVE);

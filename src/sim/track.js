@@ -35,7 +35,7 @@ export function buildTrack() {
   }
   const n = kap.length;
   const T = {
-    n, length: (n - 1) * DS, finishS, startBeam: 40, steep: new Uint8Array(n),
+    n, length: (n - 1) * DS, finishS, startBeam: 40, steep: new Uint8Array(n), curve: new Uint8Array(n),
     kappa: Float32Array.from(kap),
     px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n),
     fx: new Float32Array(n), fy: new Float32Array(n), fz: new Float32Array(n),
@@ -69,6 +69,7 @@ export function buildTrack() {
     let km = 0;
     for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) if (Math.abs(kap[j]) > Math.abs(km)) km = kap[j];
     T.steep[i] = Math.abs(km) >= 1 / 31 ? 1 : 0;
+    T.curve[i] = Math.abs(km) >= 1 / 45 ? 1 : 0; // alle echten Kurven bekommen eine hohe Wand mit Kante
     const c = Math.min(1, Math.abs(km) * 38);
     const outer = (56 + c * 54) * DEG, inner = (56 - c * 14) * DEG;
     T.limR[i] = km > 0 ? outer : (km < 0 ? inner : 56 * DEG);
