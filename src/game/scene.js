@@ -169,7 +169,8 @@ export function createScene(canvas, T) {
         run = base;
       }
     }
-    if (kp.length) scene.add(new THREE.Mesh(geo(kp, ki), new THREE.MeshBasicMaterial({ color: C.red, side: THREE.DoubleSide })));
+    if (false && kp.length) scene.add( // rote Kante entfernt (Jomb): Rot heißt nur noch "Linie zu schnell"
+      new THREE.Mesh(geo(kp, ki), new THREE.MeshBasicMaterial({ color: C.red, side: THREE.DoubleSide })));
   }
 
   // Aufsprungzone (gold) auf dem Eis
